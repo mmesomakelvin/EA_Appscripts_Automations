@@ -1,23 +1,17 @@
 /**
- * STUDENT PROGRESS REPORT — Manual send, no triggers
- * Sections per person: Punctuality, Attendance, Assignments
+ * STUDENT PROGRESS REPORT (Manual send — no triggers)
+ * Sections: Punctuality, Attendance, Assignments
  *
- * Sheet layout assumptions for each sheet:
+ * Sheet layouts (each sheet):
  *   Col A: Name
  *   Col B: Email
- *   Col C..: checkboxes (Weeks or Assignments)
- *
- * Runners:
- *   - generateAndEmailAllReports()
- *   - generateAndSaveAllReportsOnly()
- *   - generateAndEmailSingleReport(rowNumber)  // e.g., 2 = first data row
+ *   Col C..: checkboxes (weeks or assignment columns)
  */
 
 const SHEET_NAMES = {
   PUNCTUALITY: 'Punctuality',
-  ATTENDANCE: 'Attendance',          // change if your actual name is different
-  // ASSIGNMENTS will be auto-detected if not found under this name:
-  ASSIGNMENTS: 'Assignments'
+  ATTENDANCE: 'Attendance',   // change if needed
+  ASSIGNMENTS: 'Assignments'  // if absent, we auto-detect any sheet containing "assign"
 };
 
 const TOTAL_SESSIONS = 6; // Weeks 2–4 (Sat+Sun each)
@@ -25,109 +19,26 @@ const TOTAL_SESSIONS = 6; // Weeks 2–4 (Sat+Sun each)
 /* ================= RUNNERS ================= */
 
 function generateAndEmailAllReports() {
-  try {
-    const { ss, shP, headersP, rowsP, shA, headersA, mapNameToRowA, shAssign, headersAssign, mapNameToRowAssign } = prepare_();
+  const ctx = prepare_();
+  const folder = getOrCreateReportsFolder_(ctx.ss.getName());
 
-    const folder = getOrCreateReportsFolder_(ss.getName());
-
-    rowsP.forEach(rowP => {
-      const name  = (rowP[0] || '').toString().trim();
-      const email = (rowP[1] || '').toString().trim();
-      if (!name || !email) return;
-
-      // Punctuality
-      const statsP = buildWeeklyStats_(headersP, rowP);
-
-      // Attendance (optional)
-      let statsA = null;
-      if (mapNameToRowA && mapNameToRowA[name]) statsA = buildWeeklyStats_(headersA, mapNameToRowA[name]);
-
-      // Assignments (optional)
-      let statsAssign = null;
-      if (mapNameToRowAssign && mapNameToRowAssign[name]) {
-        statsAssign = buildAssignmentStats_(headersAssign, mapNameToRowAssign[name]);
-      }
-
-      const pdfBlob = renderCombinedPdf_(name, email, ss.getName(), statsP, statsA, statsAssign);
-      const fileName = `${ss.getName()} - Student Progress Report - ${sanitizeFileName_(name)}.pdf`;
-      const file = folder.createFile(pdfBlob.setName(fileName));
-
-      MailApp.sendEmail({
-        to: email,
-        subject: `Your Student Progress Report – ${name}`,
-        body:
-          `Hello ${name},\n\n` +
-          `Please find attached your Student Progress Report (Weeks 2–4).\n` +
-          `Note: Classwork given by Mmesoma in class is not yet included—only the two Malik classworks are reflected.\n\n` +
-          `If anything looks off, kindly reply to this email.\n\n` +
-          `Regards,\nEduBridge Academy`,
-        attachments: [file.getAs(MimeType.PDF)]
-      });
-    });
-
-    SpreadsheetApp.getActive().toast('All reports generated and emailed.', 'Done', 6);
-  } catch (err) {
-    console.error(err);
-    SpreadsheetApp.getActive().toast(`Error: ${err.message}`, 'Failed', 8);
-    throw err;
-  }
-}
-
-function generateAndSaveAllReportsOnly() {
-  try {
-    const { ss, shP, headersP, rowsP, shA, headersA, mapNameToRowA, shAssign, headersAssign, mapNameToRowAssign } = prepare_();
-
-    const folder = getOrCreateReportsFolder_(ss.getName());
-
-    rowsP.forEach(rowP => {
-      const name  = (rowP[0] || '').toString().trim();
-      if (!name) return;
-      const email = (rowP[1] || '').toString().trim();
-
-      const statsP = buildWeeklyStats_(headersP, rowP);
-      let statsA = null;
-      if (mapNameToRowA && mapNameToRowA[name]) statsA = buildWeeklyStats_(headersA, mapNameToRowA[name]);
-
-      let statsAssign = null;
-      if (mapNameToRowAssign && mapNameToRowAssign[name]) {
-        statsAssign = buildAssignmentStats_(headersAssign, mapNameToRowAssign[name]);
-      }
-
-      const pdfBlob = renderCombinedPdf_(name, email, ss.getName(), statsP, statsA, statsAssign);
-      const fileName = `${ss.getName()} - Student Progress Report - ${sanitizeFileName_(name)}.pdf`;
-      folder.createFile(pdfBlob.setName(fileName));
-    });
-
-    SpreadsheetApp.getActive().toast('All reports generated (saved to Drive only).', 'Done', 6);
-  } catch (err) {
-    console.error(err);
-    SpreadsheetApp.getActive().toast(`Error: ${err.message}`, 'Failed', 8);
-    throw err;
-  }
-}
-
-function generateAndEmailSingleReport(rowNumber) {
-  if (rowNumber < 2) throw new Error('rowNumber must be >= 2');
-  try {
-    const { ss, shP, shA, headersP, headersA, mapNameToRowA, shAssign, headersAssign, mapNameToRowAssign } = prepare_();
-
-    const rowP = shP.getRange(rowNumber, 1, 1, shP.getLastColumn()).getValues()[0];
+  ctx.rowsP.forEach(rowP => {
     const name  = (rowP[0] || '').toString().trim();
     const email = (rowP[1] || '').toString().trim();
-    if (!name || !email) throw new Error('Missing name or email on the selected row.');
+    if (!name || !email) return;
 
-    const statsP = buildWeeklyStats_(headersP, rowP);
+    const statsP = buildWeeklyStats_(ctx.headersP, rowP);
     let statsA = null;
-    if (mapNameToRowA && mapNameToRowA[name]) statsA = buildWeeklyStats_(headersA, mapNameToRowA[name]);
-
+    if (ctx.mapNameToRowA && ctx.mapNameToRowA[name]) {
+      statsA = buildWeeklyStats_(ctx.headersA, ctx.mapNameToRowA[name]);
+    }
     let statsAssign = null;
-    if (mapNameToRowAssign && mapNameToRowAssign[name]) {
-      statsAssign = buildAssignmentStats_(headersAssign, mapNameToRowAssign[name]);
+    if (ctx.mapNameToRowAssign && ctx.mapNameToRowAssign[name]) {
+      statsAssign = buildAssignmentStats_(ctx.headersAssign, ctx.mapNameToRowAssign[name]);
     }
 
-    const folder = getOrCreateReportsFolder_(ss.getName());
-    const pdfBlob = renderCombinedPdf_(name, email, ss.getName(), statsP, statsA, statsAssign);
-    const fileName = `${ss.getName()} - Student Progress Report - ${sanitizeFileName_(name)}.pdf`;
+    const pdfBlob = renderCombinedPdf_(name, email, ctx.ss.getName(), statsP, statsA, statsAssign);
+    const fileName = `${ctx.ss.getName()} - Student Progress Report - ${sanitizeFileName_(name)}.pdf`;
     const file = folder.createFile(pdfBlob.setName(fileName));
 
     MailApp.sendEmail({
@@ -137,16 +48,78 @@ function generateAndEmailSingleReport(rowNumber) {
         `Hello ${name},\n\n` +
         `Please find attached your Student Progress Report (Weeks 2–4).\n` +
         `Note: Classwork given by Mmesoma in class is not yet included—only the two Malik classworks are reflected.\n\n` +
+        `If anything looks off, kindly reply to this email.\n\n` +
         `Regards,\nEduBridge Academy`,
       attachments: [file.getAs(MimeType.PDF)]
     });
+  });
 
-    SpreadsheetApp.getActive().toast(`Report emailed to ${name}.`, 'Done', 5);
-  } catch (err) {
-    console.error(err);
-    SpreadsheetApp.getActive().toast(`Error: ${err.message}`, 'Failed', 8);
-    throw err;
+  SpreadsheetApp.getActive().toast('All reports generated and emailed.', 'Done', 6);
+}
+
+function generateAndSaveAllReportsOnly() {
+  const ctx = prepare_();
+  const folder = getOrCreateReportsFolder_(ctx.ss.getName());
+
+  ctx.rowsP.forEach(rowP => {
+    const name  = (rowP[0] || '').toString().trim();
+    if (!name) return;
+    const email = (rowP[1] || '').toString().trim();
+
+    const statsP = buildWeeklyStats_(ctx.headersP, rowP);
+    let statsA = null;
+    if (ctx.mapNameToRowA && ctx.mapNameToRowA[name]) {
+      statsA = buildWeeklyStats_(ctx.headersA, ctx.mapNameToRowA[name]);
+    }
+    let statsAssign = null;
+    if (ctx.mapNameToRowAssign && ctx.mapNameToRowAssign[name]) {
+      statsAssign = buildAssignmentStats_(ctx.headersAssign, ctx.mapNameToRowAssign[name]);
+    }
+
+    const pdfBlob = renderCombinedPdf_(name, email, ctx.ss.getName(), statsP, statsA, statsAssign);
+    const fileName = `${ctx.ss.getName()} - Student Progress Report - ${sanitizeFileName_(name)}.pdf`;
+    folder.createFile(pdfBlob.setName(fileName));
+  });
+
+  SpreadsheetApp.getActive().toast('All reports generated (saved to Drive only).', 'Done', 6);
+}
+
+function generateAndEmailSingleReport(rowNumber) {
+  if (rowNumber < 2) throw new Error('rowNumber must be >= 2');
+  const ctx = prepare_();
+  const rowP = ctx.shP.getRange(rowNumber, 1, 1, ctx.shP.getLastColumn()).getValues()[0];
+
+  const name  = (rowP[0] || '').toString().trim();
+  const email = (rowP[1] || '').toString().trim();
+  if (!name || !email) throw new Error('Missing name or email on the selected row.');
+
+  const statsP = buildWeeklyStats_(ctx.headersP, rowP);
+  let statsA = null;
+  if (ctx.mapNameToRowA && ctx.mapNameToRowA[name]) {
+    statsA = buildWeeklyStats_(ctx.headersA, ctx.mapNameToRowA[name]);
   }
+  let statsAssign = null;
+  if (ctx.mapNameToRowAssign && ctx.mapNameToRowAssign[name]) {
+    statsAssign = buildAssignmentStats_(ctx.headersAssign, ctx.mapNameToRowAssign[name]);
+  }
+
+  const folder = getOrCreateReportsFolder_(ctx.ss.getName());
+  const pdfBlob = renderCombinedPdf_(name, email, ctx.ss.getName(), statsP, statsA, statsAssign);
+  const fileName = `${ctx.ss.getName()} - Student Progress Report - ${sanitizeFileName_(name)}.pdf`;
+  const file = folder.createFile(pdfBlob.setName(fileName));
+
+  MailApp.sendEmail({
+    to: email,
+    subject: `Your Student Progress Report – ${name}`,
+    body:
+      `Hello ${name},\n\n` +
+      `Please find attached your Student Progress Report (Weeks 2–4).\n` +
+      `Note: Classwork given by Mmesoma in class is not yet included—only the two Malik classworks are reflected.\n\n` +
+      `Regards,\nEduBridge Academy`,
+    attachments: [file.getAs(MimeType.PDF)]
+  });
+
+  SpreadsheetApp.getActive().toast(`Report emailed to ${name}.`, 'Done', 5);
 }
 
 /* ================= HELPERS ================= */
@@ -157,26 +130,26 @@ function prepare_() {
   // Punctuality (required)
   const shP = ss.getSheetByName(SHEET_NAMES.PUNCTUALITY);
   if (!shP) throw new Error(`Sheet "${SHEET_NAMES.PUNCTUALITY}" not found.`);
-  const dataP = shP.getDataRange().getValues();
-  if (dataP.length < 2) throw new Error('No data rows in Punctuality sheet.');
-  const headersP = dataP[0];
-  const rowsP = dataP.slice(1);
+  const headersP = getHeaderRow_(shP);
+  const rowsP = shP.getRange(2, 1, shP.getLastRow()-1, shP.getLastColumn()).getValues();
 
   // Attendance (optional)
   const shA = ss.getSheetByName(SHEET_NAMES.ATTENDANCE);
-  const headersA = shA ? shA.getRange(1,1,1,shA.getLastColumn()).getValues()[0] : null;
+  const headersA = shA ? getHeaderRow_(shA) : null;
   const mapNameToRowA = shA ? buildNameToRowMap_(shA) : null;
 
-  // Assignments (optional, flexible name detection)
+  // Assignments (optional; auto-detect if needed)
   let shAssign = ss.getSheetByName(SHEET_NAMES.ASSIGNMENTS);
-  if (!shAssign) {
-    // fallback: try to find any sheet name containing 'assign'
-    shAssign = ss.getSheets().find(s => /assign/i.test(s.getName()));
-  }
-  const headersAssign = shAssign ? shAssign.getRange(1,1,1,shAssign.getLastColumn()).getValues()[0] : null;
+  if (!shAssign) shAssign = ss.getSheets().find(s => /assign/i.test(s.getName()));
+  const headersAssign = shAssign ? getHeaderRow_(shAssign) : null;
   const mapNameToRowAssign = shAssign ? buildNameToRowMap_(shAssign) : null;
 
   return { ss, shP, headersP, rowsP, shA, headersA, mapNameToRowA, shAssign, headersAssign, mapNameToRowAssign };
+}
+
+function getHeaderRow_(sheet) {
+  // Use display values for reliability (captures what you see in the UI)
+  return sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0].map(v => (v || '').toString().trim());
 }
 
 function buildNameToRowMap_(sheet) {
@@ -191,9 +164,9 @@ function buildNameToRowMap_(sheet) {
   return map;
 }
 
-/** Robust weekly parser: detects 'week 2/3/4' in headers, else falls back to C..H (6 sessions) */
+/** Weekly stats (detect 'week 2/3/4' in headers; fallback to C..H) */
 function buildWeeklyStats_(headers, row) {
-  const labels = headers.map(h => (h || '').toString().toLowerCase());
+  const labels = headers.map(h => h.toLowerCase());
   const idxsW2 = [], idxsW3 = [], idxsW4 = [];
   for (let i = 2; i < headers.length; i++) {
     const h = labels[i];
@@ -219,22 +192,23 @@ function buildWeeklyStats_(headers, row) {
   return { week2: w2, week3: w3, week4: w4, total, pct };
 }
 
-/** Assignments: count TRUEs across C..last; build per-assignment list using headers as titles */
+/** Assignments: keep header names as titles; show only submitted ones */
 function buildAssignmentStats_(headers, row) {
-  const titles = headers.slice(2).map(h => h || '');
+  // Column headers (C..last) are assignment names as seen in the UI
+  const titles = headers.slice(2).map((h, i) => (String(h).trim() || `Assignment ${i+1}`));
   const values = row.slice(2);
   let done = 0;
   const items = titles.map((t, i) => {
     const ok = values[i] === true;
     if (ok) done++;
-    return { title: t.toString(), ok };
+    return { title: t, ok };
   });
   const total = titles.length;
   const pct = total ? Math.round((done / total) * 100) : 0;
   return { done, total, pct, items };
 }
 
-/** Render the full PDF via HtmlService (more reliable conversion) */
+/** Render full PDF (HtmlService -> PDF, most reliable) */
 function renderCombinedPdf_(name, email, programTitle, statsP, statsA, statsAssign) {
   const generatedOn = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'EEE, d MMM yyyy h:mm a');
 
@@ -261,19 +235,37 @@ function renderCombinedPdf_(name, email, programTitle, statsP, statsA, statsAssi
     `;
   }
 
+  // 2-column Assignment table: Assignment Name (from headers) | Submitted ✓
   function sectionAssignmentsHtml(s) {
     if (!s) return '';
-    const rows = s.items.map(it =>
-      `<tr><td>${escapeHtml_(it.title)}</td><td style="text-align:center">${it.ok ? '✓' : ''}</td></tr>`
-    ).join('');
+    const submitted = s.items.filter(it => it.ok);
+    const rows = submitted.length
+      ? submitted.map(it =>
+          `<tr>
+             <td>${escapeHtml_(it.title)}</td>
+             <td style="text-align:center">✓</td>
+           </tr>`
+        ).join('')
+      : `<tr><td colspan="2" style="text-align:center;color:#64748b">No submissions yet</td></tr>`;
+
     return `
       <h2>Assignments</h2>
       <div class="summary">
-        <div class="pill"><div class="label">Completed</div><div class="value">${s.done} / ${s.total} (${s.pct}%)</div></div>
+        <div class="pill">
+          <div class="label">Total submitted so far</div>
+          <div class="value">${s.pct}%</div>
+        </div>
       </div>
-      <div class="note">Note: Classwork given by <strong>Mmesoma</strong> in class has not been added yet — only the two <strong>Malik</strong> classworks are reflected.</div>
+      <div class="note">
+        Note: Classwork given by <strong>Mmesoma</strong> in class has not been added yet — only the two <strong>Malik</strong> classworks are reflected.
+      </div>
       <table>
-        <thead><tr><th>Assignment</th><th style="width:90px;text-align:center">Submitted</th></tr></thead>
+        <thead>
+          <tr>
+            <th>Assignment</th>
+            <th style="width:110px;text-align:center">Submitted</th>
+          </tr>
+        </thead>
         <tbody>${rows}</tbody>
       </table>
     `;
@@ -316,8 +308,8 @@ function renderCombinedPdf_(name, email, programTitle, statsP, statsA, statsAssi
         <div class="sub">Weeks 2–4 (6 sessions total)</div>
       </div>
       <div class="idbox">
-        <div><strong>${name}</strong></div>
-        <div>${email || ''}</div>
+        <div><strong>${escapeHtml_(name)}</strong></div>
+        <div>${escapeHtml_(email || '')}</div>
         <div>Generated: ${generatedOn}</div>
       </div>
     </div>
@@ -334,10 +326,8 @@ function renderCombinedPdf_(name, email, programTitle, statsP, statsA, statsAssi
 </body>
 </html>`;
 
-  // Use HtmlService for reliable PDF conversion
-  const output = HtmlService.createHtmlOutput(html).setWidth(1122).setHeight(793);
-  const pdfBlob = output.getAs(MimeType.PDF);
-  return pdfBlob;
+  const out = HtmlService.createHtmlOutput(html).setWidth(1122).setHeight(793);
+  return out.getAs(MimeType.PDF);
 }
 
 /* ================ UTILITIES ================ */
