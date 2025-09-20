@@ -1,22 +1,19 @@
 /**
- * STUDENT PROGRESS REPORT (Manual) — Punctuality + Attendance + Assignments
+ * STUDENT PROGRESS REPORT (Manual) — Punctuality + Attendance + Assignments + Assignment Scores
  * No triggers. You run it when ready.
  *
  * Sheet layout assumptions:
- *   Col A: Name
- *   Col B: Email
- *   Col C..: checkboxes (Weeks or Assignments)
- *
- * Runners:
- *   - generateAndEmailAllReports()
- *   - generateAndSaveAllReportsOnly()
- *   - generateAndEmailSingleReport(rowNumber)  // e.g., 2
+ *  - All sheets: Col A = Name, Col B = Email
+ *  - Punctuality & Attendance: Col C.. = checkboxes for Weeks 2–4 (Sat/Sun)
+ *  - Assignments (submission): Col C.. = checkboxes per assignment (e.g., SQL (WEEK 1), SQL (WEEK 2))
+ *  - Assignment score: Col C.. = numeric per assignment (out of 10), followed by "Total" and "Current Score (%)"
  */
 
 const SHEET_NAMES = {
   PUNCTUALITY: 'Punctuality',
-  ATTENDANCE: 'Attendance',   // change if your attendance sheet has a different name
-  ASSIGNMENTS: 'Assignments'  // if absent, we’ll auto-detect any sheet containing "assign"
+  ATTENDANCE: 'Attendance',             // change if your attendance sheet name differs
+  ASSIGNMENTS: 'Assignments',           // if absent, we’ll auto-detect any sheet containing "assign"
+  ASSIGNMENT_SCORE: 'Assignment score', // if absent, we’ll auto-detect any sheet containing "score"
 };
 
 const TOTAL_SESSIONS = 6; // Weeks 2–4 (Sat+Sun each)
@@ -33,6 +30,7 @@ function generateAndEmailAllReports() {
       const email = (rowP[1] || '').toString().trim();
       if (!name || !email) return;
 
+      // Sections
       const statsP = buildWeeklyStats_(ctx.headersP, rowP);
       let statsA = null;
       if (ctx.mapNameToRowA && ctx.mapNameToRowA[name]) {
@@ -44,7 +42,12 @@ function generateAndEmailAllReports() {
         statsAssign = buildAssignmentStats_(ctx.headersAssign, ctx.mapNameToRowAssign[name]);
       }
 
-      const pdfBlob = renderCombinedPdf_(name, email, ctx.ss.getName(), statsP, statsA, statsAssign);
+      let statsScore = null;
+      if (ctx.mapNameToRowScore && ctx.mapNameToRowScore[name]) {
+        statsScore = buildAssignmentScoresStats_(ctx.headersScore, ctx.mapNameToRowScore[name]);
+      }
+
+      const pdfBlob = renderCombinedPdf_(name, email, ctx.ss.getName(), statsP, statsA, statsAssign, statsScore);
       const fileName = `${ctx.ss.getName()} - Student Progress Report - ${sanitizeFileName_(name)}.pdf`;
       const file = folder.createFile(pdfBlob.setName(fileName));
 
@@ -90,7 +93,12 @@ function generateAndSaveAllReportsOnly() {
         statsAssign = buildAssignmentStats_(ctx.headersAssign, ctx.mapNameToRowAssign[name]);
       }
 
-      const pdfBlob = renderCombinedPdf_(name, email, ctx.ss.getName(), statsP, statsA, statsAssign);
+      let statsScore = null;
+      if (ctx.mapNameToRowScore && ctx.mapNameToRowScore[name]) {
+        statsScore = buildAssignmentScoresStats_(ctx.headersScore, ctx.mapNameToRowScore[name]);
+      }
+
+      const pdfBlob = renderCombinedPdf_(name, email, ctx.ss.getName(), statsP, statsA, statsAssign, statsScore);
       const fileName = `${ctx.ss.getName()} - Student Progress Report - ${sanitizeFileName_(name)}.pdf`;
       folder.createFile(pdfBlob.setName(fileName));
     });
@@ -124,8 +132,13 @@ function generateAndEmailSingleReport(rowNumber) {
       statsAssign = buildAssignmentStats_(ctx.headersAssign, ctx.mapNameToRowAssign[name]);
     }
 
+    let statsScore = null;
+    if (ctx.mapNameToRowScore && ctx.mapNameToRowScore[name]) {
+      statsScore = buildAssignmentScoresStats_(ctx.headersScore, ctx.mapNameToRowScore[name]);
+    }
+
     const folder = getOrCreateReportsFolder_(ctx.ss.getName());
-    const pdfBlob = renderCombinedPdf_(name, email, ctx.ss.getName(), statsP, statsA, statsAssign);
+    const pdfBlob = renderCombinedPdf_(name, email, ctx.ss.getName(), statsP, statsA, statsAssign, statsScore);
     const fileName = `${ctx.ss.getName()} - Student Progress Report - ${sanitizeFileName_(name)}.pdf`;
     const file = folder.createFile(pdfBlob.setName(fileName));
 
@@ -157,8 +170,7 @@ function prepare_() {
   const shP = ss.getSheetByName(SHEET_NAMES.PUNCTUALITY);
   if (!shP) throw new Error(`Sheet "${SHEET_NAMES.PUNCTUALITY}" not found.`);
   const headersP = getHeaderRow_(shP);
-  const rowsP = shP.getRange(2, 1, Math.max(0, shP.getLastRow()-1), shP.getLastColumn()).getValues();
-
+  const rowsP = shP.getRange(2, 1, Math.max(0, shP.getLastRow() - 1), shP.getLastColumn()).getValues();
   if (rowsP.length === 0) throw new Error('No data rows in Punctuality sheet.');
 
   // Attendance (optional)
@@ -166,18 +178,31 @@ function prepare_() {
   const headersA = shA ? getHeaderRow_(shA) : null;
   const mapNameToRowA = shA ? buildNameToRowMap_(shA) : null;
 
-  // Assignments (optional; auto-detect if needed)
+  // Assignments (submission) (optional)
   let shAssign = ss.getSheetByName(SHEET_NAMES.ASSIGNMENTS);
   if (!shAssign) shAssign = ss.getSheets().find(s => /assign/i.test(s.getName()));
   const headersAssign = shAssign ? getHeaderRow_(shAssign) : null;
   const mapNameToRowAssign = shAssign ? buildNameToRowMap_(shAssign) : null;
 
-  return { ss, shP, headersP, rowsP, shA, headersA, mapNameToRowA, shAssign, headersAssign, mapNameToRowAssign };
+  // Assignment score (optional)
+  let shScore = ss.getSheetByName(SHEET_NAMES.ASSIGNMENT_SCORE);
+  if (!shScore) shScore = ss.getSheets().find(s => /score/i.test(s.getName()));
+  const headersScore = shScore ? getHeaderRow_(shScore) : null;
+  const mapNameToRowScore = shScore ? buildNameToRowMap_(shScore) : null;
+
+  return {
+    ss,
+    shP, headersP, rowsP,
+    shA, headersA, mapNameToRowA,
+    shAssign, headersAssign, mapNameToRowAssign,
+    shScore, headersScore, mapNameToRowScore
+  };
 }
 
 function getHeaderRow_(sheet) {
-  // Use display values for reliability (captures what you see in the UI)
-  return sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0].map(v => (v || '').toString().trim());
+  return sheet.getRange(1, 1, 1, sheet.getLastColumn())
+              .getDisplayValues()[0]
+              .map(v => (v || '').toString().trim());
 }
 
 function buildNameToRowMap_(sheet) {
@@ -192,7 +217,7 @@ function buildNameToRowMap_(sheet) {
   return map;
 }
 
-/** Weekly stats (detect 'week 2/3/4' in headers; fallback to C..H) */
+/** Weekly stats (detect 'week 2/3/4' headers; fallback C..H) */
 function buildWeeklyStats_(headers, row) {
   const labels = headers.map(h => h.toLowerCase());
   const idxsW2 = [], idxsW3 = [], idxsW4 = [];
@@ -220,11 +245,9 @@ function buildWeeklyStats_(headers, row) {
   return { week2: w2, week3: w3, week4: w4, total, pct };
 }
 
-/** Assignments: use header names; show ONLY submitted ones (✓) */
+/** Assignments (submission): use header names; ONLY list submitted ones (✓) */
 function buildAssignmentStats_(headers, row) {
-  // Column headers (C..last) are assignment names as seen in the UI
   const rawTitles = headers.slice(2).map(h => (h ?? '').toString());
-  // Normalize whitespace; fallback to SQL (WEEK 1/2) for first two if blank, else "Assignment n"
   const titles = rawTitles.map((t, i) => {
     const cleaned = t.replace(/\s+/g, ' ').trim();
     if (cleaned) return cleaned;
@@ -245,8 +268,46 @@ function buildAssignmentStats_(headers, row) {
   return { done, total, pct, items };
 }
 
-/** Render full PDF (HtmlService -> PDF, reliable) */
-function renderCombinedPdf_(name, email, programTitle, statsP, statsA, statsAssign) {
+/** Assignment Scores (numeric marks): detect per-assignment columns, Total, and Current Score (%) */
+function buildAssignmentScoresStats_(headers, row) {
+  const labels = headers.map(h => h.toLowerCase());
+  const totalIdx = labels.findIndex(h => /total/.test(h));
+  const currentIdx = labels.findIndex(h => /current.*score/.test(h) || /score.*current/.test(h));
+
+  // Assignment columns = from C (index 2) up to just before 'Total'/'Current Score' if present
+  const endIdx = [totalIdx, currentIdx].filter(i => i >= 0).reduce((m, i) => Math.min(m, i), headers.length);
+  const start = 2;
+  const stop = endIdx >= 0 ? endIdx : headers.length;
+
+  const titles = headers.slice(start, stop).map(h => (h || '').toString().trim());
+  const values = row.slice(start, stop).map(v => Number(v) || 0);
+
+  const items = titles.map((t, i) => ({
+    title: t || `Assessment ${i+1}`,
+    score: values[i]
+  }));
+
+  const totalScore = values.reduce((a, b) => a + b, 0);
+  const totalPossible = items.length * 10; // each assessment over 10
+
+  // Prefer explicit Current Score (%) from sheet if present
+  let pct = null;
+  if (currentIdx >= 0) {
+    let v = Number(row[currentIdx]);
+    if (!isNaN(v)) {
+      // Treat either 0–1 or 0–100
+      pct = v > 1 ? Math.round(v) : Math.round(v * 100);
+    }
+  }
+  if (pct === null) {
+    pct = totalPossible ? Math.round((totalScore / totalPossible) * 100) : 0;
+  }
+
+  return { items, totalScore, totalPossible, pct };
+}
+
+/** Render full PDF (HtmlService -> PDF) */
+function renderCombinedPdf_(name, email, programTitle, statsP, statsA, statsAssign, statsScore) {
   const generatedOn = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'EEE, d MMM yyyy h:mm a');
 
   function sectionAttendanceHtml(title, s) {
@@ -272,7 +333,7 @@ function renderCombinedPdf_(name, email, programTitle, statsP, statsA, statsAssi
     `;
   }
 
-  // 2-column Assignment table: Assignment Name (from headers) | Submitted ✓
+  // Assignments (submission): Assignment Name | ✓
   function sectionAssignmentsHtml(s) {
     if (!s) return '';
     const submitted = s.items.filter(it => it.ok);
@@ -281,8 +342,7 @@ function renderCombinedPdf_(name, email, programTitle, statsP, statsA, statsAssi
           `<tr>
              <td>${escapeHtml_(it.title)}</td>
              <td style="text-align:center">✓</td>
-           </tr>`
-        ).join('')
+           </tr>`).join('')
       : `<tr><td colspan="2" style="text-align:center;color:#64748b">No submissions yet</td></tr>`;
 
     return `
@@ -301,6 +361,42 @@ function renderCombinedPdf_(name, email, programTitle, statsP, statsA, statsAssi
           <tr>
             <th>Assignment</th>
             <th style="width:110px;text-align:center">Submitted</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    `;
+  }
+
+  // Assignment Scores: per-assignment out of 10, total out of N*10, current score (%)
+  function sectionAssignmentScoresHtml(s) {
+    if (!s) return '';
+    const rows = s.items.map(it =>
+      `<tr>
+        <td>${escapeHtml_(it.title)}</td>
+        <td style="text-align:right">${Number(it.score).toFixed(0)} / 10</td>
+      </tr>`).join('');
+
+    return `
+      <h2>Assignment Scores</h2>
+      <div class="summary">
+        <div class="pill">
+          <div class="label">Total Score</div>
+          <div class="value">${s.totalScore} / ${s.totalPossible}</div>
+        </div>
+        <div class="pill">
+          <div class="label">Current Score</div>
+          <div class="value">${s.pct}%</div>
+        </div>
+      </div>
+      <div class="note">
+        Each assessment is graded over 10. With ${s.items.length} assessment${s.items.length===1?'':'s'}, the total is over ${s.totalPossible}.
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Assessment</th>
+            <th style="width:130px;text-align:right">Score</th>
           </tr>
         </thead>
         <tbody>${rows}</tbody>
@@ -354,6 +450,7 @@ function renderCombinedPdf_(name, email, programTitle, statsP, statsA, statsAssi
     ${sectionAttendanceHtml('Punctuality', statsP)}
     ${statsA ? sectionAttendanceHtml('Attendance', statsA) : ''}
     ${sectionAssignmentsHtml(statsAssign)}
+    ${sectionAssignmentScoresHtml(statsScore)}
 
     <div class="foot">
       <div>Note: A checked box counts as present / submitted.</div>
