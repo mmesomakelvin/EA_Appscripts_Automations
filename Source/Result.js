@@ -1,6 +1,7 @@
 /**
- * STUDENT PROGRESS REPORT (Manual) — Punctuality + Attendance + Assignment submission + Assignment Scores + Classwork (varying totals)
- * No triggers. Run functions manually.
+ * STUDENT PROGRESS REPORT (Manual)
+ * Sections: Punctuality + Attendance + Assignment submission + Assignment Scores + Classwork (varying totals)
+ * You run it manually; no triggers.
  *
  * Sheet layout assumptions:
  *  - All sheets: Col A = Name, Col B = Email
@@ -13,13 +14,53 @@
 const SHEET_NAMES = {
   PUNCTUALITY: 'Punctuality',
   ATTENDANCE: 'Attendance',
-  ASSIGNMENTS: 'Assignment submission',
+  ASSIGNMENTS: 'Assignment submission', // auto-detects any sheet containing "assign" if this doesn't exist
   ASSIGNMENT_SCORE: 'Assignment score',
-  CLASSWORK_SCORE: 'Classwork score', // new; auto-detects any sheet with "classwork" or "quiz" if not found
+  CLASSWORK_SCORE: 'Classwork score',   // auto-detects any sheet with "classwork" or "quiz" if this doesn't exist
 };
 
-const TOTAL_SESSIONS = 6;      // Wk2–4 (Sat/Sun each)
-const CLASSWORK_TOTAL = 102;   // Overall denominator for the 3 classworks with varying totals
+const TOTAL_SESSIONS = 6;     // Weeks 2–4 (Sat+Sun each)
+const CLASSWORK_TOTAL = 102;  // Overall denominator for the 3 classworks with varying totals
+
+/* ================= EMAIL BODY HELPER (Updated message & signature) ================= */
+
+function emailBodies_(name) {
+  const plain =
+`Hello ${name},
+
+Please find attached your Student Progress Report (Weeks 2–4).
+Note: Classwork given by Mmesoma in class is not yet included—only the two 
+Malik classworks are reflected.
+
+The Excel Quiz 3 classwork has not been added.
+The scores per group for the SQL group classwork have also not been added and will be added in the coming week.
+
+If you know you need to put in the extra work, you have 5 more weeks to recover and do a lot more work.
+
+SEE ATTACHED THE PDF OF YOUR REPORT
+
+Kind regards,
+Mmesoma Okoronkwo
+Product Analyst
+EduBridge Academy`;
+
+  const html =
+`<p>Hello ${escapeHtml_(name)},</p>
+<p>Please find attached your Student Progress Report (Weeks 2–4).</p>
+<p><em>Note:</em> Classwork given by <strong>Mmesoma</strong> in class is not yet included—only the two 
+<strong>Malik</strong> classworks are reflected.</p>
+<ul>
+  <li>The <strong>Excel Quiz 3</strong> classwork has not been added.</li>
+  <li>The scores per group for the <strong>SQL group</strong> classwork have not been added and will be included in the coming week.</li>
+</ul>
+<p>If you know you need to put in the extra work, you have 5 more weeks to recover and do a lot more work.</p>
+<p><strong>SEE ATTACHED THE PDF OF YOUR REPORT</strong></p>
+<p>Kind regards,<br>
+<strong>Mmesoma Okoronkwo</strong><br>
+Product Analyst<br>
+EduBridge Academy</p>`;
+  return { plain, html };
+}
 
 /* ================= RUNNERS ================= */
 
@@ -59,15 +100,13 @@ function generateAndEmailAllReports() {
       const fileName = `${ctx.ss.getName()} - Student Progress Report - ${sanitizeFileName_(name)}.pdf`;
       const file = folder.createFile(pdfBlob.setName(fileName));
 
+      const { plain, html } = emailBodies_(name);
       MailApp.sendEmail({
         to: email,
         subject: `Your Student Progress Report – ${name}`,
-        body:
-          `Hello ${name},\n\n` +
-          `Please find attached your Student Progress Report (Weeks 2–4).\n` +
-          `Note: Classwork given by Mmesoma in class is not yet included—only the two Malik classworks are reflected.\n\n` +
-          `If anything looks off, kindly reply to this email.\n\n` +
-          `Regards,\nEduBridge Academy`,
+        name: 'Mmesoma Okoronkwo', // sender display name (optional)
+        body: plain,
+        htmlBody: html,
         attachments: [file.getAs(MimeType.PDF)]
       });
     });
@@ -162,14 +201,13 @@ function generateAndEmailSingleReport(rowNumber) {
     const fileName = `${ctx.ss.getName()} - Student Progress Report - ${sanitizeFileName_(name)}.pdf`;
     const file = folder.createFile(pdfBlob.setName(fileName));
 
+    const { plain, html } = emailBodies_(name);
     MailApp.sendEmail({
       to: email,
       subject: `Your Student Progress Report – ${name}`,
-      body:
-        `Hello ${name},\n\n` +
-        `Please find attached your Student Progress Report (Weeks 2–4).\n` +
-        `Note: Classwork given by Mmesoma in class is not yet included—only the two Malik classworks are reflected.\n\n` +
-        `Regards,\nEduBridge Academy`,
+      name: 'Mmesoma Okoronkwo',
+      body: plain,
+      htmlBody: html,
       attachments: [file.getAs(MimeType.PDF)]
     });
 
@@ -198,7 +236,7 @@ function prepare_() {
   const headersA = shA ? getHeaderRow_(shA) : null;
   const mapNameToRowA = shA ? buildNameToRowMap_(shA) : null;
 
-  // Assignment submission (optional)
+  // Assignment submission (optional; auto-detect if needed)
   let shAssign = ss.getSheetByName(SHEET_NAMES.ASSIGNMENTS);
   if (!shAssign) shAssign = ss.getSheets().find(s => /assign/i.test(s.getName()));
   const headersAssign = shAssign ? getHeaderRow_(shAssign) : null;
@@ -278,7 +316,7 @@ function buildAssignmentStats_(headers, row) {
   const titles = rawTitles.map((t, i) => {
     const cleaned = t.replace(/\s+/g, ' ').trim();
     if (cleaned) return cleaned;
-    if (i === 0) return 'SQL (WEEK 1)';
+    if (i === 0) return 'SQL (WEEK 1)'; // fallback label if blank
     if (i === 1) return 'SQL (WEEK 2)';
     return `Assignment ${i + 1}`;
   });
@@ -295,7 +333,7 @@ function buildAssignmentStats_(headers, row) {
   return { done, total, pct, items };
 }
 
-/** Assignment Scores (fixed 10): prefer provided %; else compute from N*10 */
+/** Assignment Scores (fixed 10): prefer provided %, else compute; round to 2 decimals */
 function buildAssignmentScoresStats_(headers, row) {
   const labels = headers.map(h => h.toLowerCase());
   const totalIdx = labels.findIndex(h => /total/.test(h));
@@ -322,7 +360,7 @@ function buildAssignmentScoresStats_(headers, row) {
   return { items, totalScore, totalPossible, pct: Number(pct.toFixed(2)) };
 }
 
-/** Classwork (varying totals): overall denominator is CLASSWORK_TOTAL (e.g., 102) */
+/** Classwork (varying totals): overall denominator = CLASSWORK_TOTAL (e.g., 102); round to 2 decimals */
 function buildClassworkVaryingStats_(headers, row) {
   const labels = headers.map(h => h.toLowerCase());
   const totalIdx = labels.findIndex(h => /total/.test(h));
@@ -336,20 +374,17 @@ function buildClassworkVaryingStats_(headers, row) {
   const values = row.slice(start, stop).map(v => Number(v) || 0);
 
   const items = titles.map((t, i) => ({ title: t || `Classwork ${i+1}`, score: values[i] }));
-  // Total SCORE: prefer explicit column, else sum
   let totalScore = (totalIdx >= 0 && !isNaN(Number(row[totalIdx]))) ? Number(row[totalIdx]) : values.reduce((a,b)=>a+b,0);
 
-  // Current Score %: prefer explicit column; else compute from CLASSWORK_TOTAL
   let pct = (currentIdx >= 0 && !isNaN(Number(row[currentIdx])))
               ? Number(row[currentIdx])
               : (CLASSWORK_TOTAL ? (totalScore / CLASSWORK_TOTAL) * 100 : 0);
 
-  // Normalize and round
   pct = pct > 1 ? pct : pct * 100;
   return { items, totalScore, totalPossible: CLASSWORK_TOTAL, pct: Number(pct.toFixed(2)) };
 }
 
-/** Render full PDF */
+/** Render full PDF (HtmlService -> PDF) */
 function renderCombinedPdf_(name, email, programTitle, statsP, statsA, statsAssign, statsScore, statsClasswork) {
   const generatedOn = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'EEE, d MMM yyyy h:mm a');
 
@@ -419,7 +454,6 @@ function renderCombinedPdf_(name, email, programTitle, statsP, statsA, statsAssi
     `;
   }
 
-  // NEW: Classwork (varying totals, overall denominator = 102)
   function sectionClassworkScoresHtml(s) {
     if (!s) return '';
     const rows = s.items.map(it =>
