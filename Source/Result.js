@@ -1,17 +1,22 @@
 /**
- * STUDENT PROGRESS REPORT (Manual send — no triggers)
- * Sections: Punctuality, Attendance, Assignments
+ * STUDENT PROGRESS REPORT (Manual) — Punctuality + Attendance + Assignments
+ * No triggers. You run it when ready.
  *
- * Sheet layouts (each sheet):
+ * Sheet layout assumptions:
  *   Col A: Name
  *   Col B: Email
- *   Col C..: checkboxes (weeks or assignment columns)
+ *   Col C..: checkboxes (Weeks or Assignments)
+ *
+ * Runners:
+ *   - generateAndEmailAllReports()
+ *   - generateAndSaveAllReportsOnly()
+ *   - generateAndEmailSingleReport(rowNumber)  // e.g., 2
  */
 
 const SHEET_NAMES = {
   PUNCTUALITY: 'Punctuality',
-  ATTENDANCE: 'Attendance',   // change if needed
-  ASSIGNMENTS: 'Assignments'  // if absent, we auto-detect any sheet containing "assign"
+  ATTENDANCE: 'Attendance',   // change if your attendance sheet has a different name
+  ASSIGNMENTS: 'Assignments'  // if absent, we’ll auto-detect any sheet containing "assign"
 };
 
 const TOTAL_SESSIONS = 6; // Weeks 2–4 (Sat+Sun each)
@@ -19,24 +24,107 @@ const TOTAL_SESSIONS = 6; // Weeks 2–4 (Sat+Sun each)
 /* ================= RUNNERS ================= */
 
 function generateAndEmailAllReports() {
-  const ctx = prepare_();
-  const folder = getOrCreateReportsFolder_(ctx.ss.getName());
+  try {
+    const ctx = prepare_();
+    const folder = getOrCreateReportsFolder_(ctx.ss.getName());
 
-  ctx.rowsP.forEach(rowP => {
+    ctx.rowsP.forEach(rowP => {
+      const name  = (rowP[0] || '').toString().trim();
+      const email = (rowP[1] || '').toString().trim();
+      if (!name || !email) return;
+
+      const statsP = buildWeeklyStats_(ctx.headersP, rowP);
+      let statsA = null;
+      if (ctx.mapNameToRowA && ctx.mapNameToRowA[name]) {
+        statsA = buildWeeklyStats_(ctx.headersA, ctx.mapNameToRowA[name]);
+      }
+
+      let statsAssign = null;
+      if (ctx.mapNameToRowAssign && ctx.mapNameToRowAssign[name]) {
+        statsAssign = buildAssignmentStats_(ctx.headersAssign, ctx.mapNameToRowAssign[name]);
+      }
+
+      const pdfBlob = renderCombinedPdf_(name, email, ctx.ss.getName(), statsP, statsA, statsAssign);
+      const fileName = `${ctx.ss.getName()} - Student Progress Report - ${sanitizeFileName_(name)}.pdf`;
+      const file = folder.createFile(pdfBlob.setName(fileName));
+
+      MailApp.sendEmail({
+        to: email,
+        subject: `Your Student Progress Report – ${name}`,
+        body:
+          `Hello ${name},\n\n` +
+          `Please find attached your Student Progress Report (Weeks 2–4).\n` +
+          `Note: Classwork given by Mmesoma in class is not yet included—only the two Malik classworks are reflected.\n\n` +
+          `If anything looks off, kindly reply to this email.\n\n` +
+          `Regards,\nEduBridge Academy`,
+        attachments: [file.getAs(MimeType.PDF)]
+      });
+    });
+
+    SpreadsheetApp.getActive().toast('All reports generated and emailed.', 'Done', 6);
+  } catch (err) {
+    console.error(err);
+    SpreadsheetApp.getActive().toast(`Error: ${err.message}`, 'Failed', 8);
+    throw err;
+  }
+}
+
+function generateAndSaveAllReportsOnly() {
+  try {
+    const ctx = prepare_();
+    const folder = getOrCreateReportsFolder_(ctx.ss.getName());
+
+    ctx.rowsP.forEach(rowP => {
+      const name  = (rowP[0] || '').toString().trim();
+      if (!name) return;
+      const email = (rowP[1] || '').toString().trim();
+
+      const statsP = buildWeeklyStats_(ctx.headersP, rowP);
+      let statsA = null;
+      if (ctx.mapNameToRowA && ctx.mapNameToRowA[name]) {
+        statsA = buildWeeklyStats_(ctx.headersA, ctx.mapNameToRowA[name]);
+      }
+
+      let statsAssign = null;
+      if (ctx.mapNameToRowAssign && ctx.mapNameToRowAssign[name]) {
+        statsAssign = buildAssignmentStats_(ctx.headersAssign, ctx.mapNameToRowAssign[name]);
+      }
+
+      const pdfBlob = renderCombinedPdf_(name, email, ctx.ss.getName(), statsP, statsA, statsAssign);
+      const fileName = `${ctx.ss.getName()} - Student Progress Report - ${sanitizeFileName_(name)}.pdf`;
+      folder.createFile(pdfBlob.setName(fileName));
+    });
+
+    SpreadsheetApp.getActive().toast('All reports generated (saved to Drive only).', 'Done', 6);
+  } catch (err) {
+    console.error(err);
+    SpreadsheetApp.getActive().toast(`Error: ${err.message}`, 'Failed', 8);
+    throw err;
+  }
+}
+
+function generateAndEmailSingleReport(rowNumber) {
+  if (rowNumber < 2) throw new Error('rowNumber must be >= 2');
+  try {
+    const ctx = prepare_();
+    const rowP = ctx.shP.getRange(rowNumber, 1, 1, ctx.shP.getLastColumn()).getValues()[0];
+
     const name  = (rowP[0] || '').toString().trim();
     const email = (rowP[1] || '').toString().trim();
-    if (!name || !email) return;
+    if (!name || !email) throw new Error('Missing name or email on the selected row.');
 
     const statsP = buildWeeklyStats_(ctx.headersP, rowP);
     let statsA = null;
     if (ctx.mapNameToRowA && ctx.mapNameToRowA[name]) {
       statsA = buildWeeklyStats_(ctx.headersA, ctx.mapNameToRowA[name]);
     }
+
     let statsAssign = null;
     if (ctx.mapNameToRowAssign && ctx.mapNameToRowAssign[name]) {
       statsAssign = buildAssignmentStats_(ctx.headersAssign, ctx.mapNameToRowAssign[name]);
     }
 
+    const folder = getOrCreateReportsFolder_(ctx.ss.getName());
     const pdfBlob = renderCombinedPdf_(name, email, ctx.ss.getName(), statsP, statsA, statsAssign);
     const fileName = `${ctx.ss.getName()} - Student Progress Report - ${sanitizeFileName_(name)}.pdf`;
     const file = folder.createFile(pdfBlob.setName(fileName));
@@ -48,78 +136,16 @@ function generateAndEmailAllReports() {
         `Hello ${name},\n\n` +
         `Please find attached your Student Progress Report (Weeks 2–4).\n` +
         `Note: Classwork given by Mmesoma in class is not yet included—only the two Malik classworks are reflected.\n\n` +
-        `If anything looks off, kindly reply to this email.\n\n` +
         `Regards,\nEduBridge Academy`,
       attachments: [file.getAs(MimeType.PDF)]
     });
-  });
 
-  SpreadsheetApp.getActive().toast('All reports generated and emailed.', 'Done', 6);
-}
-
-function generateAndSaveAllReportsOnly() {
-  const ctx = prepare_();
-  const folder = getOrCreateReportsFolder_(ctx.ss.getName());
-
-  ctx.rowsP.forEach(rowP => {
-    const name  = (rowP[0] || '').toString().trim();
-    if (!name) return;
-    const email = (rowP[1] || '').toString().trim();
-
-    const statsP = buildWeeklyStats_(ctx.headersP, rowP);
-    let statsA = null;
-    if (ctx.mapNameToRowA && ctx.mapNameToRowA[name]) {
-      statsA = buildWeeklyStats_(ctx.headersA, ctx.mapNameToRowA[name]);
-    }
-    let statsAssign = null;
-    if (ctx.mapNameToRowAssign && ctx.mapNameToRowAssign[name]) {
-      statsAssign = buildAssignmentStats_(ctx.headersAssign, ctx.mapNameToRowAssign[name]);
-    }
-
-    const pdfBlob = renderCombinedPdf_(name, email, ctx.ss.getName(), statsP, statsA, statsAssign);
-    const fileName = `${ctx.ss.getName()} - Student Progress Report - ${sanitizeFileName_(name)}.pdf`;
-    folder.createFile(pdfBlob.setName(fileName));
-  });
-
-  SpreadsheetApp.getActive().toast('All reports generated (saved to Drive only).', 'Done', 6);
-}
-
-function generateAndEmailSingleReport(rowNumber) {
-  if (rowNumber < 2) throw new Error('rowNumber must be >= 2');
-  const ctx = prepare_();
-  const rowP = ctx.shP.getRange(rowNumber, 1, 1, ctx.shP.getLastColumn()).getValues()[0];
-
-  const name  = (rowP[0] || '').toString().trim();
-  const email = (rowP[1] || '').toString().trim();
-  if (!name || !email) throw new Error('Missing name or email on the selected row.');
-
-  const statsP = buildWeeklyStats_(ctx.headersP, rowP);
-  let statsA = null;
-  if (ctx.mapNameToRowA && ctx.mapNameToRowA[name]) {
-    statsA = buildWeeklyStats_(ctx.headersA, ctx.mapNameToRowA[name]);
+    SpreadsheetApp.getActive().toast(`Report emailed to ${name}.`, 'Done', 5);
+  } catch (err) {
+    console.error(err);
+    SpreadsheetApp.getActive().toast(`Error: ${err.message}`, 'Failed', 8);
+    throw err;
   }
-  let statsAssign = null;
-  if (ctx.mapNameToRowAssign && ctx.mapNameToRowAssign[name]) {
-    statsAssign = buildAssignmentStats_(ctx.headersAssign, ctx.mapNameToRowAssign[name]);
-  }
-
-  const folder = getOrCreateReportsFolder_(ctx.ss.getName());
-  const pdfBlob = renderCombinedPdf_(name, email, ctx.ss.getName(), statsP, statsA, statsAssign);
-  const fileName = `${ctx.ss.getName()} - Student Progress Report - ${sanitizeFileName_(name)}.pdf`;
-  const file = folder.createFile(pdfBlob.setName(fileName));
-
-  MailApp.sendEmail({
-    to: email,
-    subject: `Your Student Progress Report – ${name}`,
-    body:
-      `Hello ${name},\n\n` +
-      `Please find attached your Student Progress Report (Weeks 2–4).\n` +
-      `Note: Classwork given by Mmesoma in class is not yet included—only the two Malik classworks are reflected.\n\n` +
-      `Regards,\nEduBridge Academy`,
-    attachments: [file.getAs(MimeType.PDF)]
-  });
-
-  SpreadsheetApp.getActive().toast(`Report emailed to ${name}.`, 'Done', 5);
 }
 
 /* ================= HELPERS ================= */
@@ -131,7 +157,9 @@ function prepare_() {
   const shP = ss.getSheetByName(SHEET_NAMES.PUNCTUALITY);
   if (!shP) throw new Error(`Sheet "${SHEET_NAMES.PUNCTUALITY}" not found.`);
   const headersP = getHeaderRow_(shP);
-  const rowsP = shP.getRange(2, 1, shP.getLastRow()-1, shP.getLastColumn()).getValues();
+  const rowsP = shP.getRange(2, 1, Math.max(0, shP.getLastRow()-1), shP.getLastColumn()).getValues();
+
+  if (rowsP.length === 0) throw new Error('No data rows in Punctuality sheet.');
 
   // Attendance (optional)
   const shA = ss.getSheetByName(SHEET_NAMES.ATTENDANCE);
@@ -192,23 +220,32 @@ function buildWeeklyStats_(headers, row) {
   return { week2: w2, week3: w3, week4: w4, total, pct };
 }
 
-/** Assignments: keep header names as titles; show only submitted ones */
+/** Assignments: use header names; show ONLY submitted ones (✓) */
 function buildAssignmentStats_(headers, row) {
   // Column headers (C..last) are assignment names as seen in the UI
-  const titles = headers.slice(2).map((h, i) => (String(h).trim() || `Assignment ${i+1}`));
+  const rawTitles = headers.slice(2).map(h => (h ?? '').toString());
+  // Normalize whitespace; fallback to SQL (WEEK 1/2) for first two if blank, else "Assignment n"
+  const titles = rawTitles.map((t, i) => {
+    const cleaned = t.replace(/\s+/g, ' ').trim();
+    if (cleaned) return cleaned;
+    if (i === 0) return 'SQL (WEEK 1)';
+    if (i === 1) return 'SQL (WEEK 2)';
+    return `Assignment ${i + 1}`;
+  });
+
   const values = row.slice(2);
   let done = 0;
-  const items = titles.map((t, i) => {
+  const items = titles.map((title, i) => {
     const ok = values[i] === true;
     if (ok) done++;
-    return { title: t, ok };
+    return { title, ok };
   });
   const total = titles.length;
   const pct = total ? Math.round((done / total) * 100) : 0;
   return { done, total, pct, items };
 }
 
-/** Render full PDF (HtmlService -> PDF, most reliable) */
+/** Render full PDF (HtmlService -> PDF, reliable) */
 function renderCombinedPdf_(name, email, programTitle, statsP, statsA, statsAssign) {
   const generatedOn = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'EEE, d MMM yyyy h:mm a');
 
@@ -304,13 +341,13 @@ function renderCombinedPdf_(name, email, programTitle, statsP, statsA, statsAssi
   <div class="card">
     <div class="header">
       <div>
-        <div class="title">${programTitle} — Student Progress Report</div>
+        <div class="title">${escapeHtml_(programTitle)} — Student Progress Report</div>
         <div class="sub">Weeks 2–4 (6 sessions total)</div>
       </div>
       <div class="idbox">
         <div><strong>${escapeHtml_(name)}</strong></div>
         <div>${escapeHtml_(email || '')}</div>
-        <div>Generated: ${generatedOn}</div>
+        <div>Generated: ${escapeHtml_(generatedOn)}</div>
       </div>
     </div>
 
