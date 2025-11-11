@@ -278,31 +278,55 @@ function generatePDF(name, sqlStatus, excelStatus, powerBiStatus, numCleared) {
 }
 
 /**
- * Sends email with PDF attachment
+ * Sends email with PDF attachment (clean plain text + HTML)
  */
 function sendEmail(email, name, pdfBlob) {
   const subject = "Your Data School Submission Status – PDF Report Attached";
-  
+
+  // Plain-text body: short lines and simple hyphen bullets to avoid odd wrapping
   const body = `Hi ${name},
 
-Please find attached your Submission Status Report for SQL, Excel, and Power BI. The PDF shows your current status for each track and the overall number cleared. Any blank status appears as "Submission missing."
+Attached is your Submission Status Report for SQL, Excel and Power BI.
 
-What to do next:
-• If any item shows "Submission missing" or any other status outside of "Cleared," kindly submit or resubmit so we can update your record and issue the certificates.
-• If everything is cleared, no action is required—well done!
+It shows your status for each track and how many items you have cleared
+(out of 3). Any blank cell in our records appears as "Submission missing".
 
-If you believe any status is incorrect, reply to this email with details (e.g., submission link/date), and we'll review and update.
+What you should do
+- If any item shows "Submission missing" or is not "Cleared", please submit
+  or resubmit, then reply with the link or date so we can update your record
+  and prepare certificates.
+- If everything is "Cleared", no action is required. Well done!
 
-Thank you for your prompt attention.
+If you think any status is incorrect, reply with details and we will review
+and update.
 
 Warm regards,
 Data School Team`;
-  
-  // Send the email with PDF attachment
+
+  // HTML body for better formatting in modern clients
+  const htmlBody = `
+    <p>Hi ${name},</p>
+    <p>Attached is your Submission Status Report for
+       <strong>SQL</strong>, <strong>Excel</strong> and <strong>Power BI</strong>.</p>
+    <p>It shows your status for each track and how many items you have cleared
+       (out of 3). Any blank cell in our records appears as
+       <strong>"Submission missing"</strong>.</p>
+    <p><strong>What you should do</strong></p>
+    <ul>
+      <li>If any item shows "Submission missing" or is not "Cleared", please submit or
+          resubmit, then reply with the link or date so we can update your record and
+          prepare certificates.</li>
+      <li>If everything is "Cleared", no action is required. Well done!</li>
+    </ul>
+    <p>If you think any status is incorrect, reply with details and we will review and update.</p>
+    <p>Warm regards,<br>Data School Team</p>
+  `;
+
   MailApp.sendEmail({
     to: email,
     subject: subject,
-    body: body,
+    body: body,         // plain-text fallback
+    htmlBody: htmlBody, // rich version for clients that support HTML
     attachments: [pdfBlob]
   });
 }
