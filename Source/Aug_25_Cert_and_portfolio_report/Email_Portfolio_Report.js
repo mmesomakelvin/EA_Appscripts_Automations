@@ -81,74 +81,187 @@ function sendSubmissionReports() {
 }
 
 /**
- * Generates a PDF report for a student
+ * Generates a professional PDF report for a student
  */
 function generatePDF(name, sqlStatus, excelStatus, powerBiStatus, numCleared) {
   // Create a new Google Doc temporarily
   const doc = DocumentApp.create(`Submission_Report_${name}_${new Date().getTime()}`);
   const body = doc.getBody();
   
+  // Set document margins for professional look
+  body.setMarginTop(50);
+  body.setMarginBottom(50);
+  body.setMarginLeft(72);
+  body.setMarginRight(72);
+  
   // Clear any default content
   body.clear();
   
-  // Add title
-  const title = body.appendParagraph("Data School Submission Status Report");
-  title.setHeading(DocumentApp.ParagraphHeading.HEADING1);
-  title.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+  // Add header section with styling
+  const header = body.appendParagraph("DATA SCHOOL");
+  header.setHeading(DocumentApp.ParagraphHeading.HEADING1);
+  header.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+  header.setFontFamily("Arial");
+  header.setFontSize(20);
+  header.setForegroundColor("#1a1a1a");
+  
+  const subtitle = body.appendParagraph("Portfolio Submission Status Report");
+  subtitle.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+  subtitle.setFontFamily("Arial");
+  subtitle.setFontSize(14);
+  subtitle.setForegroundColor("#666666");
   
   body.appendParagraph(""); // Spacing
   
-  // Add student name
-  const namePara = body.appendParagraph(`Student Name: ${name}`);
-  namePara.setBold(true);
-  namePara.setFontSize(14);
+  // Add horizontal line
+  const line1 = body.appendHorizontalRule();
   
   body.appendParagraph(""); // Spacing
   
-  // Add submission status section
-  const statusHeader = body.appendParagraph("Submission Status:");
-  statusHeader.setHeading(DocumentApp.ParagraphHeading.HEADING2);
+  // Student information section
+  const studentInfo = body.appendParagraph(`Student Name: ${name}`);
+  studentInfo.setFontFamily("Arial");
+  studentInfo.setFontSize(12);
+  studentInfo.setBold(true);
   
-  // SQL Status
-  const sqlPara = body.appendParagraph(`• SQL: ${sqlStatus}`);
-  sqlPara.setFontSize(12);
-  if (sqlStatus !== "Cleared") {
-    sqlPara.setForegroundColor("#CC0000"); // Red for non-cleared
-  } else {
-    sqlPara.setForegroundColor("#008000"); // Green for cleared
-  }
+  const dateInfo = body.appendParagraph(`Report Date: ${new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}`);
+  dateInfo.setFontFamily("Arial");
+  dateInfo.setFontSize(10);
+  dateInfo.setForegroundColor("#666666");
   
-  // Excel Status
-  const excelPara = body.appendParagraph(`• Excel: ${excelStatus}`);
-  excelPara.setFontSize(12);
-  if (excelStatus !== "Cleared") {
-    excelPara.setForegroundColor("#CC0000");
-  } else {
-    excelPara.setForegroundColor("#008000");
-  }
+  body.appendParagraph(""); // Spacing
+  body.appendParagraph(""); // Spacing
   
-  // Power BI Status
-  const powerBiPara = body.appendParagraph(`• Power BI: ${powerBiStatus}`);
-  powerBiPara.setFontSize(12);
-  if (powerBiStatus !== "Cleared") {
-    powerBiPara.setForegroundColor("#CC0000");
-  } else {
-    powerBiPara.setForegroundColor("#008000");
-  }
+  // Create professional table
+  const table = body.appendTable();
+  
+  // Header row with background color
+  const headerRow = table.appendTableRow();
+  const headerCell1 = headerRow.appendTableCell("Course/Track");
+  const headerCell2 = headerRow.appendTableCell("Submission Status");
+  
+  // Style header cells
+  [headerCell1, headerCell2].forEach(cell => {
+    cell.setBackgroundColor("#4a86e8");
+    cell.setPaddingTop(10);
+    cell.setPaddingBottom(10);
+    cell.setPaddingLeft(15);
+    cell.setPaddingRight(15);
+    const para = cell.getChild(0).asParagraph();
+    para.setFontFamily("Arial");
+    para.setFontSize(11);
+    para.setBold(true);
+    para.setForegroundColor("#ffffff");
+  });
+  
+  // Add data rows
+  const courses = [
+    { name: "SQL", status: sqlStatus },
+    { name: "Excel", status: excelStatus },
+    { name: "Power BI", status: powerBiStatus }
+  ];
+  
+  courses.forEach((course, index) => {
+    const row = table.appendTableRow();
+    const cell1 = row.appendTableCell(course.name);
+    const cell2 = row.appendTableCell(course.status);
+    
+    // Alternate row colors
+    const bgColor = index % 2 === 0 ? "#f3f3f3" : "#ffffff";
+    cell1.setBackgroundColor(bgColor);
+    cell2.setBackgroundColor(bgColor);
+    
+    // Style cells
+    [cell1, cell2].forEach(cell => {
+      cell.setPaddingTop(8);
+      cell.setPaddingBottom(8);
+      cell.setPaddingLeft(15);
+      cell.setPaddingRight(15);
+      const para = cell.getChild(0).asParagraph();
+      para.setFontFamily("Arial");
+      para.setFontSize(11);
+    });
+    
+    // Course/Track column - black text, bold
+    const coursePara = cell1.getChild(0).asParagraph();
+    coursePara.setForegroundColor("#1a1a1a");
+    coursePara.setBold(true);
+    
+    // Status column - color coded
+    const statusPara = cell2.getChild(0).asParagraph();
+    if (course.status === "Cleared") {
+      statusPara.setForegroundColor("#0b8043"); // Green
+      statusPara.setBold(true);
+    } else {
+      statusPara.setForegroundColor("#cc0000"); // Red
+      statusPara.setBold(true);
+    }
+  });
+  
+  // Set table border
+  table.setBorderWidth(1);
+  table.setBorderColor("#cccccc");
+  
+  body.appendParagraph(""); // Spacing
+  body.appendParagraph(""); // Spacing
+  
+  // Summary section with box
+  const summaryTable = body.appendTable();
+  const summaryRow = summaryTable.appendTableRow();
+  const summaryCell = summaryRow.appendTableCell();
+  summaryCell.setBackgroundColor("#e8f0fe");
+  summaryCell.setPaddingTop(15);
+  summaryCell.setPaddingBottom(15);
+  summaryCell.setPaddingLeft(20);
+  summaryCell.setPaddingRight(20);
+  
+  const summaryTitle = summaryCell.appendParagraph("OVERALL PROGRESS");
+  summaryTitle.setFontFamily("Arial");
+  summaryTitle.setFontSize(10);
+  summaryTitle.setBold(true);
+  summaryTitle.setForegroundColor("#1a73e8");
+  summaryTitle.setSpacingAfter(5);
+  
+  const summaryText = summaryCell.appendParagraph(`Cleared: ${numCleared} out of 3 submissions`);
+  summaryText.setFontFamily("Arial");
+  summaryText.setFontSize(13);
+  summaryText.setBold(true);
+  summaryText.setForegroundColor("#1a1a1a");
+  
+  summaryTable.setBorderWidth(0);
+  
+  body.appendParagraph(""); // Spacing
+  body.appendParagraph(""); // Spacing
+  
+  // Add horizontal line
+  body.appendHorizontalRule();
   
   body.appendParagraph(""); // Spacing
   
-  // Add overall summary
-  const summaryPara = body.appendParagraph(`Overall Number of Cleared Submissions: ${numCleared} out of 3`);
-  summaryPara.setBold(true);
-  summaryPara.setFontSize(13);
+  // Footer note
+  const footerTitle = body.appendParagraph("Next Steps:");
+  footerTitle.setFontFamily("Arial");
+  footerTitle.setFontSize(11);
+  footerTitle.setBold(true);
+  footerTitle.setForegroundColor("#1a1a1a");
   
-  body.appendParagraph(""); // Spacing
+  const footer1 = body.appendParagraph("• If any submission shows 'Submission missing' or is not marked as 'Cleared', please submit or resubmit your work.");
+  footer1.setFontFamily("Arial");
+  footer1.setFontSize(10);
+  footer1.setForegroundColor("#333333");
+  footer1.setSpacingBefore(3);
   
-  // Add footer note
-  const footerPara = body.appendParagraph("If you believe any status is incorrect, please reply to the email with supporting details.");
-  footerPara.setFontSize(10);
-  footerPara.setItalic(true);
+  const footer2 = body.appendParagraph("• If all submissions are cleared, congratulations! No further action required.");
+  footer2.setFontFamily("Arial");
+  footer2.setFontSize(10);
+  footer2.setForegroundColor("#333333");
+  footer2.setSpacingBefore(3);
+  
+  const footer3 = body.appendParagraph("• If you believe any status is incorrect, please reply to the email with supporting details.");
+  footer3.setFontFamily("Arial");
+  footer3.setFontSize(10);
+  footer3.setForegroundColor("#333333");
+  footer3.setSpacingBefore(3);
   
   // Save and close the document
   doc.saveAndClose();
