@@ -1,69 +1,167 @@
 # Data School SE Automations
 
-Repository for Data School automation scripts.
+Automation repository for Data School operations.
 
-## Current Folder Structure
+## Structure
 
-- `Source/Admissions Automations`  
-  Current default clasp root (admissions workbook generator and updater scripts).
-- `Source/certificate scripts`  
-  Certificate/report scripts.
-- `Source/appsscript.json` and `Source/Result.js`  
-  Legacy/root-level scripts kept in repo.
+- `Source/Admissions Automations`
+  - Admissions workbook creation and update logic.
+  - Menu and button wiring for admissions and email actions.
+  - Contains its own `appsscript.json` manifest.
+- `Source/Admissions Automations/PaymentReminderEmail.js`
+  - Dedicated payment reminder email script (preview, test send, live send).
+- `Source/certificate scripts`
+  - Certificate and portfolio reporting scripts.
+  - Contains its own `appsscript.json` manifest.
+- `Source/appsscript.json`, `Source/Result.js`
+  - Legacy root-level script files retained in repo.
 
-## Current Clasp Target
+## Clasp Configuration
 
-The active clasp root is:
+Current `.clasp.json` points to Admissions:
 
-`Source\Admissions Automations`
+- `scriptId`: `1M4hcDKnMg2VFUtcRWPuwn2iY3rWsDpZ6AgMM7iq72BsLuMzV_NCxl4Fm`
+- `rootDir`: `Source\\Admissions Automations`
 
-Configured in `.clasp.json`.
+If you need to push certificate scripts, switch `rootDir` back to:
 
-## How To Test Changes
+- `Source\\certificate scripts`
 
-### 1) Test the repository restructuring
+## Admissions Features
 
-Run:
+### Workbook creation and update
 
-```powershell
-git status
-```
+- `createAdmissionsWorkbook`
+  - Prompts for workbook name before creating a new file.
+  - Creates required tabs.
+  - Stores the created workbook ID as default in Script Properties.
+  - Imports eligible leads from source `Application sheet`.
+- `updateDefaultAdmissionsWorkbook`
+  - Opens the stored default workbook.
+  - Re-applies latest structure updates.
+  - Appends newly eligible leads.
 
-Expected:
-- `Source/Admissions Automations/...` exists.
-- `Source/certificate scripts/...` exists.
-- No `Source/Aug_25_Cert_and_portfolio_report` folder.
+### Lead import filtering (Application sheet)
 
-### 2) Test the Admissions workbook generator
+Rows are imported only when all checks pass:
 
-When you are ready to test admissions automation in Apps Script:
+- `Notes` is not `Not Interested`
+- Person is not found in `Attendance List` (by email or name)
+- Email is not present in `Payment sheet`
 
-1. Update `.clasp.json` to point to the admissions script project ID.
-2. Set:
-   - `scriptId` = your Admissions Apps Script project ID
-   - `rootDir` = `Source\\Admissions Automations`
-3. Push:
+Imported columns:
+
+- `Name`
+- `Email`
+- `Phone Number`
+
+## Payment Reminder Email Automation
+
+Payment reminder functions are separated into:
+
+- `Source/Admissions Automations/PaymentReminderEmail.js`
+
+Payment reminder logic reads `Payment sheet` and checks:
+
+- `Payable`
+- `1st Installment`
+- `2nd Installment`
+
+Reminder condition:
+
+- If `Payable > (1st Installment + 2nd Installment)`, student is flagged.
+- Outstanding amount is calculated as:
+  - `Outstanding = Payable - (1st Installment + 2nd Installment)`
+
+Email behavior:
+
+- Personalized greeting by student name.
+- Includes total payable, total paid, and outstanding amount.
+- Includes week-5 continuation notice for outstanding balances.
+
+### Email run modes
+
+- `previewPaymentReminderEmails`
+  - Creates/updates `Email Preview` sheet with generated subject/body.
+  - Does not send email.
+- `sendTestPaymentReminderEmails`
+  - Sends all generated reminders to a test recipient only.
+  - Uses active user email where available, otherwise prompts.
+  - Marks send status in `Email Preview`.
+- `sendLivePaymentReminderEmails`
+  - Sends real reminders to each student email.
+  - Requires confirmation prompt.
+  - Marks send status in `Email Preview`.
+
+## Spreadsheet Menu
+
+On spreadsheet open, menu is:
+
+- `Automations > Admissions > Create New Workbook`
+- `Automations > Admissions > Update Default Workbook`
+- `Automations > Email > Preview Payment Reminder Emails`
+- `Automations > Email > Send TEST Payment Reminder Emails`
+- `Automations > Email > Send LIVE Payment Reminder Emails`
+
+Button assignments:
+
+- Create button -> `buttonCreateAdmissionsWorkbook`
+- Update button -> `buttonUpdateDefaultAdmissionsWorkbook`
+- Email button -> `buttonSendAdmissionsEmails` (safe preview mode)
+
+## End-to-End Testing
+
+### 1) Push latest admissions code
 
 ```powershell
 clasp push --force
 ```
 
-4. Open the Apps Script editor, run `createAdmissionsWorkbook`.
-5. Confirm it prompts for a workbook name and creates a brand-new spreadsheet with:
-   - `Application sheet`
-   - `Payment sheet`
-   - `Attendance List`
-   - `Punctiality`
-   - `Assessment Submission`
-   - `Assessment Score`
-   - `Classwork`
+### 2) Build a new admissions workbook
 
-The current workbook remains unchanged.
+1. Open source workbook.
+2. Run `createAdmissionsWorkbook`.
+3. Enter a workbook name in prompt.
+4. Confirm a new workbook is created with all required tabs.
 
-### 3) Test separate create/email buttons
+### 3) Validate import rules
 
-Assign separate drawing buttons in Google Sheets:
+1. In source `Application sheet`, include mixed records.
+2. Add at least one `Not Interested` in `Notes`.
+3. Add at least one matching attendee in `Attendance List`.
+4. Add at least one matching email in `Payment sheet`.
+5. Run `updateDefaultAdmissionsWorkbook`.
+6. Confirm excluded records are not imported.
 
-- Create button -> `buttonCreateAdmissionsWorkbook`
-- Update button -> `buttonUpdateDefaultAdmissionsWorkbook`
-- Email button -> `buttonSendAdmissionsEmails`
+### 4) Validate email preview
+
+1. In target `Payment sheet`, keep some rows where paid total is less than payable.
+2. Run `previewPaymentReminderEmails`.
+3. Confirm `Email Preview` sheet contains:
+   - student details
+   - outstanding amount
+   - generated subject/body
+   - status `Not Sent`
+
+### 5) Validate test email mode
+
+1. Run `sendTestPaymentReminderEmails`.
+2. Confirm prompt and recipient behavior.
+3. Confirm emails arrive in test inbox only.
+4. Confirm `Email Preview` status updates to `TEST sent ...`.
+
+### 6) Validate live email mode
+
+1. Run `sendLivePaymentReminderEmails`.
+2. Confirm YES/NO prompt appears.
+3. After YES, confirm recipient inbox delivery.
+4. Confirm `Email Preview` status updates to `LIVE sent ...`.
+
+## Git Workflow
+
+Recommended sequence:
+
+1. `git status`
+2. `git add -A`
+3. `git commit -m "your message"`
+4. `git push origin main`

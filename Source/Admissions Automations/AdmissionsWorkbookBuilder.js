@@ -15,11 +15,17 @@ const ADMISSIONS_SHEETS = {
  */
 function onOpen() {
   const ui = SpreadsheetApp.getUi();
-  ui.createMenu('Admissions Automations')
-    .addItem('Create New Admissions Workbook', 'buttonCreateAdmissionsWorkbook')
-    .addItem('Update Default Admissions Workbook', 'buttonUpdateDefaultAdmissionsWorkbook')
-    .addSeparator()
-    .addItem('Send Admissions Emails', 'buttonSendAdmissionsEmails')
+  const admissionsMenu = ui.createMenu('Admissions')
+    .addItem('Create New Workbook', 'buttonCreateAdmissionsWorkbook')
+    .addItem('Update Default Workbook', 'buttonUpdateDefaultAdmissionsWorkbook');
+  const emailMenu = ui.createMenu('Email')
+    .addItem('Preview Payment Reminder Emails', 'previewPaymentReminderEmails')
+    .addItem('Send TEST Payment Reminder Emails', 'sendTestPaymentReminderEmails')
+    .addItem('Send LIVE Payment Reminder Emails', 'sendLivePaymentReminderEmails');
+
+  ui.createMenu('Automations')
+    .addSubMenu(admissionsMenu)
+    .addSubMenu(emailMenu)
     .addToUi();
 }
 
@@ -40,18 +46,10 @@ function buttonUpdateDefaultAdmissionsWorkbook() {
 /**
  * Assign this function to your "Email" button.
  * Kept separate so the email action never triggers sheet creation.
+ * This opens preview mode first for safe testing.
  */
 function buttonSendAdmissionsEmails() {
-  return runAdmissionsEmailAutomation_();
-}
-
-function runAdmissionsEmailAutomation_() {
-  const message = 'Email button is now separate from sheet creation. Share the email rules and I will wire this next.';
-  try {
-    SpreadsheetApp.getUi().alert('Admissions Email', message, SpreadsheetApp.getUi().ButtonSet.OK);
-  } catch (err) {
-    Logger.log(message);
-  }
+  return previewPaymentReminderEmails();
 }
 
 /**
