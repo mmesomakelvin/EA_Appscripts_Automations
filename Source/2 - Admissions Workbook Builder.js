@@ -27,6 +27,19 @@ function onOpen() {
     .addSubMenu(admissionsMenu)
     .addSubMenu(emailMenu)
     .addToUi();
+
+  // Attach certificate menu from the certificate script file when available.
+  if (typeof addCertificateReportsMenu_ === 'function') {
+    addCertificateReportsMenu_(ui);
+  }
+}
+
+function addCertificateReportsMenu_(ui) {
+  const menuUi = ui || SpreadsheetApp.getUi();
+  menuUi.createMenu('Certificate Reports')
+    .addItem('Consolidate Portfolio Submissions', 'consolidatePortfolioSubmissions')
+    .addItem('Send Submission Reports', 'sendSubmissionReports')
+    .addToUi();
 }
 
 /**

@@ -334,9 +334,10 @@ Data School Team`;
 /**
  * Creates a menu in Google Sheets for easy access
  */
-function onOpen() {
+function onOpenCertificateLegacy_() {
   const ui = SpreadsheetApp.getUi();
   ui.createMenu('📧 Email Reports')
       .addItem('Send Submission Reports', 'sendSubmissionReports')
       .addToUi();
 }
+
