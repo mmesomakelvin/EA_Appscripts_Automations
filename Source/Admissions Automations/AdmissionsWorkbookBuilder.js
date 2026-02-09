@@ -11,6 +11,50 @@ const ADMISSIONS_SHEETS = {
 };
 
 /**
+ * Spreadsheet menu with separate actions for create/update/email flows.
+ */
+function onOpen() {
+  const ui = SpreadsheetApp.getUi();
+  ui.createMenu('Admissions Automations')
+    .addItem('Create New Admissions Workbook', 'buttonCreateAdmissionsWorkbook')
+    .addItem('Update Default Admissions Workbook', 'buttonUpdateDefaultAdmissionsWorkbook')
+    .addSeparator()
+    .addItem('Send Admissions Emails', 'buttonSendAdmissionsEmails')
+    .addToUi();
+}
+
+/**
+ * Assign this function to your "Create Sheet" button.
+ */
+function buttonCreateAdmissionsWorkbook() {
+  return createAdmissionsWorkbook();
+}
+
+/**
+ * Assign this function to your "Update Sheet" button.
+ */
+function buttonUpdateDefaultAdmissionsWorkbook() {
+  return updateDefaultAdmissionsWorkbook();
+}
+
+/**
+ * Assign this function to your "Email" button.
+ * Kept separate so the email action never triggers sheet creation.
+ */
+function buttonSendAdmissionsEmails() {
+  return runAdmissionsEmailAutomation_();
+}
+
+function runAdmissionsEmailAutomation_() {
+  const message = 'Email button is now separate from sheet creation. Share the email rules and I will wire this next.';
+  try {
+    SpreadsheetApp.getUi().alert('Admissions Email', message, SpreadsheetApp.getUi().ButtonSet.OK);
+  } catch (err) {
+    Logger.log(message);
+  }
+}
+
+/**
  * Creates a brand-new admissions workbook, prompts for workbook name,
  * stores the new workbook ID as default, and imports eligible leads.
  * Run: createAdmissionsWorkbook

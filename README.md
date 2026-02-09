@@ -4,10 +4,10 @@ Repository for Data School automation scripts.
 
 ## Current Folder Structure
 
-- `Source/certificate scripts`  
-  Current default clasp root (certificate/report scripts).
 - `Source/Admissions Automations`  
-  Admissions workbook generator script (`createAdmissionsWorkbook`).
+  Current default clasp root (admissions workbook generator and updater scripts).
+- `Source/certificate scripts`  
+  Certificate/report scripts.
 - `Source/appsscript.json` and `Source/Result.js`  
   Legacy/root-level scripts kept in repo.
 
@@ -15,7 +15,7 @@ Repository for Data School automation scripts.
 
 The active clasp root is:
 
-`Source\certificate scripts`
+`Source\Admissions Automations`
 
 Configured in `.clasp.json`.
 
@@ -49,7 +49,7 @@ clasp push --force
 ```
 
 4. Open the Apps Script editor, run `createAdmissionsWorkbook`.
-5. Confirm it creates a brand-new spreadsheet with:
+5. Confirm it prompts for a workbook name and creates a brand-new spreadsheet with:
    - `Application sheet`
    - `Payment sheet`
    - `Attendance List`
@@ -59,3 +59,11 @@ clasp push --force
    - `Classwork`
 
 The current workbook remains unchanged.
+
+### 3) Test separate create/email buttons
+
+Assign separate drawing buttons in Google Sheets:
+
+- Create button -> `buttonCreateAdmissionsWorkbook`
+- Update button -> `buttonUpdateDefaultAdmissionsWorkbook`
+- Email button -> `buttonSendAdmissionsEmails`
