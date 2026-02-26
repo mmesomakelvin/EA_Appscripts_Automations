@@ -27,7 +27,8 @@ function previewCohortWelcomeFollowUpEmails() {
 }
 
 /**
- * Sends all cohort welcome/follow-up emails to one test inbox only.
+ * Sends one sample cohort welcome/follow-up email to a chosen test inbox.
+ * Does not create/update the preview sheet in TEST mode.
  */
 function sendTestCohortWelcomeFollowUpEmails() {
   const workbook = cohortWelcomeResolveWorkbook_();
@@ -36,6 +37,7 @@ function sendTestCohortWelcomeFollowUpEmails() {
     cohortWelcomeToast_('No recipients found in Application sheet.');
     return 0;
   }
+  const sampleItem = recipients[0];
 
   const suggestedRecipient = cohortWelcomeNormalizeEmail_(Session.getActiveUser().getEmail());
   const promptText = suggestedRecipient
@@ -57,35 +59,26 @@ function sendTestCohortWelcomeFollowUpEmails() {
 
   const confirmed = cohortWelcomeConfirm_(
     'Send TEST Cohort Welcome Emails',
-    `Send ${recipients.length} test email(s) to ${testRecipient}?`
+    `Send 1 test email to ${testRecipient} using sample recipient ${sampleItem.name} (${sampleItem.email})?`
   );
   if (!confirmed) {
     cohortWelcomeToast_('Test send cancelled.');
     return 0;
   }
-
-  cohortWelcomeWritePreview_(workbook, recipients);
-
-  const previewSheet = cohortWelcomeEnsurePreviewSheet_(workbook);
-  let sentCount = 0;
-  recipients.forEach((item, idx) => {
-    const content = cohortWelcomeBuildEmailContent_(item);
-    MailApp.sendEmail({
-      to: testRecipient,
-      subject: `[TEST for ${item.email}] ${content.subject}`,
-      body: `TEST MODE ONLY\nOriginal recipient: ${item.email}\n\n${content.body}`,
-      htmlBody:
-        `<p><strong>TEST MODE ONLY</strong><br>Original recipient: ${cohortWelcomeEscapeHtml_(item.email)}</p>` +
-        content.htmlBody,
-    });
-    previewSheet
-      .getRange(idx + 2, 8)
-      .setValue(`TEST sent to ${testRecipient} on ${new Date()}`);
-    sentCount++;
+  const content = cohortWelcomeBuildEmailContent_(sampleItem);
+  MailApp.sendEmail({
+    to: testRecipient,
+    subject: `[TEST for ${sampleItem.email}] ${content.subject}`,
+    body:
+      `TEST MODE ONLY\nOriginal recipient: ${sampleItem.email}\nOriginal name: ${sampleItem.name}\n\n` +
+      content.body,
+    htmlBody:
+      `<p><strong>TEST MODE ONLY</strong><br>Original recipient: ${cohortWelcomeEscapeHtml_(sampleItem.email)}<br>Original name: ${cohortWelcomeEscapeHtml_(sampleItem.name)}</p>` +
+      content.htmlBody,
   });
 
-  cohortWelcomeToast_(`Test emails sent: ${sentCount}`);
-  return sentCount;
+  cohortWelcomeToast_(`Test email sent to ${testRecipient} (sample: ${sampleItem.name}).`);
+  return 1;
 }
 
 /**
