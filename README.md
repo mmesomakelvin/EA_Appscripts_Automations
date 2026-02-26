@@ -71,15 +71,46 @@ Functions in `Source/6 - Cohort Welcome Follow-up Email.js`:
 - `previewCohortWelcomeFollowUpEmails`
 - `sendTestCohortWelcomeFollowUpEmails`
 - `sendLiveCohortWelcomeFollowUpEmails`
+- `scheduleLiveCohortWelcomeFollowUpEmailsTomorrow9am`
 
 Behavior:
 
 - Builds recipients from `Application sheet` (`Name` + `Email`)
 - De-duplicates emails and skips rows where `Notes = Not Interested`
+- `LIVE` and scheduled sends create/update a `Cohort Welcome Email Status` column on `Application sheet`
 - Preview sheet is created only when you run `previewCohortWelcomeFollowUpEmails`
 - `LIVE` mode sends directly to recipients (no preview sheet update)
 - `TEST` mode prompts for a recipient email in a dialog box, then sends exactly one sample email (no preview sheet update)
+- Scheduled mode creates/replaces one time-based trigger for tomorrow at `9:00 AM` (script timezone)
 - Includes payment details, hybrid program info, curriculum snapshot, and brochure link
+
+### Cohort Email Status Column
+
+- Header name: `Cohort Welcome Email Status`
+- Written only during `LIVE` sends and scheduled sends
+- Values include timestamped statuses such as:
+  - `LIVE sent on ...`
+  - `SCHEDULED LIVE sent on ...`
+  - `FAILED (...) on ...: <error>`
+
+### Schedule LIVE Send (Tomorrow 9AM)
+
+Run from the spreadsheet menu:
+
+- `Automations > Marketing > Schedule LIVE Cohort Welcome Emails (Tomorrow 9AM)`
+
+What it does:
+
+- Uses the current workbook (`Application sheet`) as the target
+- Saves that workbook ID for the scheduled trigger to use later
+- Creates a one-time trigger for tomorrow at `9:00 AM`
+- Replaces any older pending cohort welcome scheduled trigger (prevents duplicates)
+
+Notes:
+
+- Trigger time uses the Apps Script project timezone (`Africa/Lagos` in `appsscript.json`)
+- Apps Script time-based triggers can run a little after the exact minute
+- You must authorize the script (Mail + Triggers) the first time
 
 ## Spreadsheet Menu
 
@@ -91,6 +122,7 @@ Behavior:
 - `Automations > Marketing > Preview Cohort Welcome Emails`
 - `Automations > Marketing > Send TEST Cohort Welcome Emails`
 - `Automations > Marketing > Send LIVE Cohort Welcome Emails`
+- `Automations > Marketing > Schedule LIVE Cohort Welcome Emails (Tomorrow 9AM)`
 - `Certificate Reports > Consolidate Portfolio Submissions`
 - `Certificate Reports > Send Submission Reports`
 
