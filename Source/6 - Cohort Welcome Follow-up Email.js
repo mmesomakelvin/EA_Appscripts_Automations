@@ -217,7 +217,7 @@ What you'll gain (benefits)
 - Create dashboards and communicate insights clearly using data storytelling for real business decisions
 
 Curriculum Snapshot
-You'll be learning and practicing with: MS Excel, Power BI, SQL (SSMS), Python, and Business Communication.
+You'll be learning and practicing with: MS Excel, Power BI, SQL (SSMS), and Business Communication.
 
 For full details and deeper context, please review the School of Data Brochure here:
 ${brochureUrl}
@@ -250,7 +250,7 @@ EduBridge Academy`;
 </ul>
 
 <h3>Curriculum Snapshot</h3>
-<p>You'll be learning and practicing with: <strong>MS Excel, Power BI, SQL (SSMS), Python, and Business Communication</strong>.</p>
+<p>You'll be learning and practicing with: <strong>MS Excel, Power BI, SQL (SSMS), and Business Communication</strong>.</p>
 <p>For full details and deeper context, please review the <strong>School of Data Brochure</strong> here:<br>
 <a href="${cohortWelcomeEscapeHtml_(brochureUrl)}">${cohortWelcomeEscapeHtml_(brochureUrl)}</a></p>
 
