@@ -22,10 +22,15 @@ function onOpen() {
     .addItem('Preview Payment Reminder Emails', 'previewPaymentReminderEmails')
     .addItem('Send TEST Payment Reminder Emails', 'sendTestPaymentReminderEmails')
     .addItem('Send LIVE Payment Reminder Emails', 'sendLivePaymentReminderEmails');
+  const marketingMenu = ui.createMenu('Marketing')
+    .addItem('Preview Cohort Welcome Emails', 'previewCohortWelcomeFollowUpEmails')
+    .addItem('Send TEST Cohort Welcome Emails', 'sendTestCohortWelcomeFollowUpEmails')
+    .addItem('Send LIVE Cohort Welcome Emails', 'sendLiveCohortWelcomeFollowUpEmails');
 
   ui.createMenu('Automations')
     .addSubMenu(admissionsMenu)
     .addSubMenu(emailMenu)
+    .addSubMenu(marketingMenu)
     .addToUi();
 
   // Attach certificate menu from the certificate script file when available.

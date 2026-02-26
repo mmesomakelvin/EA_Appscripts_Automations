@@ -10,6 +10,7 @@ Automation repo for Data School workflows.
 - `Source/3 - Certificate Email Portfolio Report.js`
 - `Source/4 - Certificate Portfolio Submission Report.js`
 - `Source/5 - Student Progress Report.js`
+- `Source/6 - Cohort Welcome Follow-up Email.js`
 
 ## Single Project Setup
 
@@ -19,6 +20,12 @@ This repo is now configured as one Apps Script project so all scripts appear tog
 - `.clasp.json` uses `rootDir = Source`
 - There is only one active clasp config file
 
+## Script ID Note
+
+- Each Apps Script project has its own unique `scriptId`
+- If you bind the same codebase to another spreadsheet, it will get a different `scriptId`
+- Same code can be pushed to multiple spreadsheets, but each bound project is a separate Apps Script project
+
 ## Safe Push Commands
 
 ```powershell
@@ -26,7 +33,7 @@ clasp status
 clasp push --force
 ```
 
-`clasp status` should show all five numbered script files plus `appsscript.json`.
+`clasp status` should show all six numbered script files plus `appsscript.json`.
 
 ## Admissions Features
 
@@ -57,6 +64,22 @@ Reminder rule:
 - Send reminder if `Payable > (1st Installment + 2nd Installment)`
 - Email includes outstanding amount and Week 5 continuation notice
 
+## Cohort Welcome / Marketing Follow-up Email Features
+
+Functions in `Source/6 - Cohort Welcome Follow-up Email.js`:
+
+- `previewCohortWelcomeFollowUpEmails`
+- `sendTestCohortWelcomeFollowUpEmails`
+- `sendLiveCohortWelcomeFollowUpEmails`
+
+Behavior:
+
+- Builds recipients from `Application sheet` (`Name` + `Email`)
+- De-duplicates emails and skips rows where `Notes = Not Interested`
+- Writes a preview to `Cohort Welcome Email Preview` before send
+- `TEST` mode sends every email to one inbox first for review
+- Includes payment details, hybrid program info, curriculum snapshot, and brochure link
+
 ## Spreadsheet Menu
 
 - `Automations > Admissions > Create New Workbook`
@@ -64,6 +87,9 @@ Reminder rule:
 - `Automations > Email > Preview Payment Reminder Emails`
 - `Automations > Email > Send TEST Payment Reminder Emails`
 - `Automations > Email > Send LIVE Payment Reminder Emails`
+- `Automations > Marketing > Preview Cohort Welcome Emails`
+- `Automations > Marketing > Send TEST Cohort Welcome Emails`
+- `Automations > Marketing > Send LIVE Cohort Welcome Emails`
 - `Certificate Reports > Consolidate Portfolio Submissions`
 - `Certificate Reports > Send Submission Reports`
 
@@ -77,3 +103,4 @@ Numbered file names are used to keep a clear visual order in the editor:
 3. Certificate Email Portfolio Report
 4. Certificate Portfolio Submission Report
 5. Student Progress Report
+6. Cohort Welcome Follow-up Email
