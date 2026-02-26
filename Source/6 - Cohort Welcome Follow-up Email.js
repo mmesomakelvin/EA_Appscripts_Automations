@@ -83,6 +83,7 @@ function sendTestCohortWelcomeFollowUpEmails() {
 
 /**
  * Sends real cohort welcome/follow-up emails to each recipient.
+ * Does not create/update the preview sheet in LIVE mode.
  */
 function sendLiveCohortWelcomeFollowUpEmails() {
   const workbook = cohortWelcomeResolveWorkbook_();
@@ -92,8 +93,6 @@ function sendLiveCohortWelcomeFollowUpEmails() {
     return 0;
   }
 
-  cohortWelcomeWritePreview_(workbook, recipients);
-
   const confirmed = cohortWelcomeConfirm_(
     'Send LIVE Cohort Welcome Emails',
     `This will send ${recipients.length} real email(s). Continue?`
@@ -102,10 +101,8 @@ function sendLiveCohortWelcomeFollowUpEmails() {
     cohortWelcomeToast_('Live send cancelled.');
     return 0;
   }
-
-  const previewSheet = cohortWelcomeEnsurePreviewSheet_(workbook);
   let sentCount = 0;
-  recipients.forEach((item, idx) => {
+  recipients.forEach((item) => {
     const content = cohortWelcomeBuildEmailContent_(item);
     MailApp.sendEmail({
       to: item.email,
@@ -113,9 +110,6 @@ function sendLiveCohortWelcomeFollowUpEmails() {
       body: content.body,
       htmlBody: content.htmlBody,
     });
-    previewSheet
-      .getRange(idx + 2, 8)
-      .setValue(`LIVE sent to ${item.email} on ${new Date()}`);
     sentCount++;
   });
 

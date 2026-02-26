@@ -76,7 +76,8 @@ Behavior:
 
 - Builds recipients from `Application sheet` (`Name` + `Email`)
 - De-duplicates emails and skips rows where `Notes = Not Interested`
-- Writes a preview to `Cohort Welcome Email Preview` before send
+- Preview sheet is created only when you run `previewCohortWelcomeFollowUpEmails`
+- `LIVE` mode sends directly to recipients (no preview sheet update)
 - `TEST` mode prompts for a recipient email in a dialog box, then sends exactly one sample email (no preview sheet update)
 - Includes payment details, hybrid program info, curriculum snapshot, and brochure link
 
