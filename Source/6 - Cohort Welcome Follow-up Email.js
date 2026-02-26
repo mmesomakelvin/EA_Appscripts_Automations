@@ -37,17 +37,21 @@ function sendTestCohortWelcomeFollowUpEmails() {
     return 0;
   }
 
-  cohortWelcomeWritePreview_(workbook, recipients);
-
-  let testRecipient = Session.getActiveUser().getEmail();
-  if (!testRecipient) {
-    testRecipient = cohortWelcomePromptText_(
-      'Send TEST Cohort Welcome Emails',
-      'Enter the test recipient email address:'
-    );
-  }
+  const suggestedRecipient = cohortWelcomeNormalizeEmail_(Session.getActiveUser().getEmail());
+  const promptText = suggestedRecipient
+    ? `Enter the test recipient email address:\n\nSuggested: ${suggestedRecipient}`
+    : 'Enter the test recipient email address:';
+  let testRecipient = cohortWelcomePromptText_(
+    'Send TEST Cohort Welcome Emails',
+    promptText
+  );
+  testRecipient = cohortWelcomeNormalizeEmail_(testRecipient);
   if (!testRecipient) {
     cohortWelcomeToast_('Test send cancelled.');
+    return 0;
+  }
+  if (!cohortWelcomeLooksLikeEmail_(testRecipient)) {
+    cohortWelcomeToast_('Invalid email address. Test send cancelled.');
     return 0;
   }
 
@@ -59,6 +63,8 @@ function sendTestCohortWelcomeFollowUpEmails() {
     cohortWelcomeToast_('Test send cancelled.');
     return 0;
   }
+
+  cohortWelcomeWritePreview_(workbook, recipients);
 
   const previewSheet = cohortWelcomeEnsurePreviewSheet_(workbook);
   let sentCount = 0;
@@ -322,6 +328,10 @@ function cohortWelcomeFindColumnIndex_(headers, keywords) {
 
 function cohortWelcomeNormalizeEmail_(value) {
   return String(value || '').trim().toLowerCase();
+}
+
+function cohortWelcomeLooksLikeEmail_(value) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
 }
 
 function cohortWelcomeEscapeHtml_(value) {

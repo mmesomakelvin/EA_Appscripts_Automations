@@ -77,7 +77,7 @@ Behavior:
 - Builds recipients from `Application sheet` (`Name` + `Email`)
 - De-duplicates emails and skips rows where `Notes = Not Interested`
 - Writes a preview to `Cohort Welcome Email Preview` before send
-- `TEST` mode sends every email to one inbox first for review
+- `TEST` mode prompts for a recipient email in a dialog box, then sends every email to that one inbox for review
 - Includes payment details, hybrid program info, curriculum snapshot, and brochure link
 
 ## Spreadsheet Menu
