@@ -25,12 +25,7 @@ function onOpen() {
   const marketingMenu = ui.createMenu('Marketing')
     .addItem('Preview Cohort Welcome Emails', 'previewCohortWelcomeFollowUpEmails')
     .addItem('Send TEST Cohort Welcome Emails', 'sendTestCohortWelcomeFollowUpEmails')
-    .addItem('Send LIVE Cohort Welcome Emails', 'sendLiveCohortWelcomeFollowUpEmails')
-    .addSeparator()
-    .addItem(
-      'Schedule LIVE Cohort Welcome Emails (Tomorrow 9AM)',
-      'scheduleLiveCohortWelcomeFollowUpEmailsTomorrow9am'
-    );
+    .addItem('Send LIVE Cohort Welcome Emails', 'sendLiveCohortWelcomeFollowUpEmails');
 
   ui.createMenu('Automations')
     .addSubMenu(admissionsMenu)

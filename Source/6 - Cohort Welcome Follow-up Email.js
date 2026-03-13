@@ -16,7 +16,6 @@ const COHORT_WELCOME_CONFIG = {
 };
 
 const COHORT_WELCOME_STATUS_HEADER = 'Cohort Welcome Email Status';
-const COHORT_WELCOME_SCHEDULED_HANDLER = 'sendScheduledCohortWelcomeFollowUpEmails_';
 
 /**
  * Builds/refreshes a preview sheet for cohort welcome/follow-up emails.
@@ -24,6 +23,10 @@ const COHORT_WELCOME_SCHEDULED_HANDLER = 'sendScheduledCohortWelcomeFollowUpEmai
 function previewCohortWelcomeFollowUpEmails() {
   const workbook = cohortWelcomeResolveWorkbook_();
   const recipients = cohortWelcomeBuildRecipients_(workbook);
+  if (recipients.length === 0) {
+    cohortWelcomeToast_('No unsent recipients found in Application sheet.');
+    return 0;
+  }
   cohortWelcomeWritePreview_(workbook, recipients);
   cohortWelcomeToast_(`Preview ready: ${recipients.length} email(s).`);
   return recipients.length;
@@ -37,7 +40,7 @@ function sendTestCohortWelcomeFollowUpEmails() {
   const workbook = cohortWelcomeResolveWorkbook_();
   const recipients = cohortWelcomeBuildRecipients_(workbook);
   if (recipients.length === 0) {
-    cohortWelcomeToast_('No recipients found in Application sheet.');
+    cohortWelcomeToast_('No unsent recipients found in Application sheet.');
     return 0;
   }
   const sampleItem = recipients[0];
@@ -92,7 +95,7 @@ function sendLiveCohortWelcomeFollowUpEmails() {
   const workbook = cohortWelcomeResolveWorkbook_();
   const recipients = cohortWelcomeBuildRecipients_(workbook);
   if (recipients.length === 0) {
-    cohortWelcomeToast_('No recipients found in Application sheet.');
+    cohortWelcomeToast_('No unsent recipients found in Application sheet.');
     return 0;
   }
 
@@ -109,60 +112,6 @@ function sendLiveCohortWelcomeFollowUpEmails() {
   const result = cohortWelcomeSendLiveBatch_(workbook, recipients, { modeLabel: 'LIVE' });
   const failureText = result.failed > 0 ? `, failed: ${result.failed}` : '';
   cohortWelcomeToast_(`Live emails sent: ${result.sent}${failureText}`);
-  return result.sent;
-}
-
-/**
- * Schedules a one-time LIVE send for tomorrow at 9:00 AM (script timezone).
- * This creates/replaces a time-based trigger and uses the current workbook as the target.
- */
-function scheduleLiveCohortWelcomeFollowUpEmailsTomorrow9am() {
-  const workbook = cohortWelcomeResolveWorkbook_();
-  const recipients = cohortWelcomeBuildRecipients_(workbook);
-  if (recipients.length === 0) {
-    cohortWelcomeToast_('No recipients found in Application sheet.');
-    return '';
-  }
-
-  cohortWelcomeSetDefaultWorkbookId_(workbook.getId());
-
-  const triggerAt = cohortWelcomeBuildTomorrowAtHour_(9);
-  const triggerAtText = cohortWelcomeFormatTimestamp_(triggerAt, true);
-  const confirmed = cohortWelcomeConfirm_(
-    'Schedule LIVE Cohort Welcome Emails',
-    `Schedule ${recipients.length} email(s) for ${triggerAtText}?`
-  );
-  if (!confirmed) {
-    cohortWelcomeToast_('Scheduling cancelled.');
-    return '';
-  }
-
-  cohortWelcomeDeleteTimeTriggersForHandler_(COHORT_WELCOME_SCHEDULED_HANDLER);
-  ScriptApp.newTrigger(COHORT_WELCOME_SCHEDULED_HANDLER)
-    .timeBased()
-    .at(triggerAt)
-    .create();
-
-  cohortWelcomeToast_(`Scheduled ${recipients.length} email(s) for ${triggerAtText}.`);
-  return triggerAtText;
-}
-
-/**
- * Time-driven trigger handler for scheduled cohort welcome emails.
- * Sends directly (no preview sheet) and writes statuses on Application sheet.
- */
-function sendScheduledCohortWelcomeFollowUpEmails_() {
-  const workbook = cohortWelcomeOpenDefaultWorkbook_();
-  const recipients = cohortWelcomeBuildRecipients_(workbook);
-  if (recipients.length === 0) {
-    Logger.log('Scheduled cohort email send skipped: no recipients found in Application sheet.');
-    return 0;
-  }
-
-  const result = cohortWelcomeSendLiveBatch_(workbook, recipients, { modeLabel: 'SCHEDULED LIVE' });
-  Logger.log(
-    `Scheduled cohort email send complete. Sent: ${result.sent}, Failed: ${result.failed}, Workbook: ${workbook.getId()}`
-  );
   return result.sent;
 }
 
@@ -201,6 +150,9 @@ function cohortWelcomeBuildRecipients_(workbook) {
   const admissionStatusIdx = cohortWelcomeFindColumnIndex_(headers, ['admission', 'status']);
   const paymentStatusIdx = cohortWelcomeFindColumnIndex_(headers, ['payment', 'status']);
   const notesIdx = cohortWelcomeFindColumnIndex_(headers, ['notes']);
+  const statusIdx = headers.findIndex(
+    (value) => cohortWelcomeNormalizeHeader_(value) === cohortWelcomeNormalizeHeader_(COHORT_WELCOME_STATUS_HEADER)
+  );
 
   if (emailIdx < 0) {
     throw new Error('Application sheet must include an Email column.');
@@ -217,6 +169,8 @@ function cohortWelcomeBuildRecipients_(workbook) {
 
     const notes = notesIdx >= 0 ? String(row[notesIdx] || '').trim() : '';
     if (notes.toLowerCase() === 'not interested') continue;
+    const existingStatus = statusIdx >= 0 ? String(row[statusIdx] || '').trim() : '';
+    if (existingStatus) continue;
 
     const nameRaw = nameIdx >= 0 ? String(row[nameIdx] || '').trim() : '';
     const admissionStatus = admissionStatusIdx >= 0 ? String(row[admissionStatusIdx] || '').trim() : '';
@@ -425,21 +379,6 @@ function cohortWelcomeEnsureApplicationStatusColumn_(sheet) {
 function cohortWelcomeWriteApplicationSendStatus_(sheet, columnNumber, rowNumber, text) {
   if (!rowNumber || rowNumber < 2) return;
   sheet.getRange(rowNumber, columnNumber).setValue(text);
-}
-
-function cohortWelcomeDeleteTimeTriggersForHandler_(handlerName) {
-  ScriptApp.getProjectTriggers().forEach((trigger) => {
-    if (trigger.getHandlerFunction() === handlerName) {
-      ScriptApp.deleteTrigger(trigger);
-    }
-  });
-}
-
-function cohortWelcomeBuildTomorrowAtHour_(hour24) {
-  const when = new Date();
-  when.setDate(when.getDate() + 1);
-  when.setHours(hour24, 0, 0, 0);
-  return when;
 }
 
 function cohortWelcomeFindColumnIndex_(headers, keywords) {
