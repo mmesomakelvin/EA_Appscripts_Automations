@@ -1,5 +1,23 @@
 const PAYMENT_STATUS_PROGRAM_FEE = 175000;
 
+const PAYMENT_STATUS_SHEETS = {
+  APPLICATION: 'Application sheet',
+  PAYMENT: 'Payment Status',
+};
+
+const PAYMENT_STATUS_HEADERS = [
+  'Email',
+  'Name',
+  'Phone Number',
+  'Amount Payable',
+  '1st Payment',
+  '2nd Payment',
+  '3rd Payment',
+  'Amount Pending',
+  'Payment Type',
+  'Payment Date/Information',
+];
+
 function paymentStatusNormalizeEmail_(value) {
   return String(value || '').trim().toLowerCase();
 }
@@ -44,4 +62,156 @@ function paymentStatusValidateRecord_(record) {
   }
 
   return { eligible: true, reason: '' };
+}
+
+function paymentStatusNormalizeHeader_(value) {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function paymentStatusFindHeader_(normalizedHeaders, candidates) {
+  for (let i = 0; i < candidates.length; i++) {
+    const index = normalizedHeaders.indexOf(candidates[i]);
+    if (index !== -1) return index;
+  }
+  return -1;
+}
+
+function paymentStatusResolveApplicationColumns_(headers) {
+  const normalizedHeaders = headers.map(paymentStatusNormalizeHeader_);
+  const columns = {
+    email: paymentStatusFindHeader_(normalizedHeaders, ['email']),
+    name: paymentStatusFindHeader_(normalizedHeaders, ['name']),
+    phone: paymentStatusFindHeader_(normalizedHeaders, ['phone number', 'phone no', 'phone']),
+    paymentStatus: paymentStatusFindHeader_(normalizedHeaders, ['payment status']),
+    amountPaid: paymentStatusFindHeader_(normalizedHeaders, ['amount paid']),
+    paymentInfo: paymentStatusFindHeader_(normalizedHeaders, [
+      'date paid',
+      'payment date',
+      'payment date information',
+    ]),
+  };
+
+  const required = [
+    ['email', 'Email'],
+    ['name', 'Name'],
+    ['phone', 'Phone Number'],
+    ['paymentStatus', 'Payment Status'],
+    ['amountPaid', 'Amount Paid'],
+    ['paymentInfo', 'Date paid'],
+  ];
+  const missing = required
+    .filter(([key]) => columns[key] < 0)
+    .map(([, label]) => label);
+
+  if (missing.length > 0) {
+    throw new Error(`Missing required column(s): ${missing.join(', ')}`);
+  }
+
+  return columns;
+}
+
+function paymentStatusRecordFromApplicationRow_(values, displayValues, columns) {
+  const displayed = displayValues || values;
+  return {
+    email: paymentStatusNormalizeEmail_(displayed[columns.email]),
+    name: String(displayed[columns.name] || '').trim(),
+    phone: String(displayed[columns.phone] || '').trim(),
+    paymentStatus: String(displayed[columns.paymentStatus] || '').trim(),
+    amountPaid: paymentStatusParseAmount_(values[columns.amountPaid]),
+    paymentInfo: String(displayed[columns.paymentInfo] || '').trim(),
+  };
+}
+
+function paymentStatusEnsureSheet_(workbook) {
+  let sheet = workbook.getSheetByName(PAYMENT_STATUS_SHEETS.PAYMENT);
+  if (!sheet) sheet = workbook.insertSheet(PAYMENT_STATUS_SHEETS.PAYMENT);
+
+  if (sheet.getMaxColumns() < PAYMENT_STATUS_HEADERS.length) {
+    sheet.insertColumnsAfter(
+      sheet.getMaxColumns(),
+      PAYMENT_STATUS_HEADERS.length - sheet.getMaxColumns()
+    );
+  }
+
+  sheet.getRange(1, 1, 1, PAYMENT_STATUS_HEADERS.length)
+    .setValues([PAYMENT_STATUS_HEADERS])
+    .setFontWeight('bold')
+    .setFontColor('#ffffff')
+    .setBackground('#2f6b57');
+  sheet.setFrozenRows(1);
+
+  const columnWidths = [230, 250, 180, 140, 130, 130, 130, 140, 140, 190];
+  for (let index = 0; index < columnWidths.length; index++) {
+    sheet.setColumnWidth(index + 1, columnWidths[index]);
+  }
+
+  const lastRow = sheet.getLastRow();
+  if (lastRow >= 2) {
+    sheet.getRange(2, 4, lastRow - 1, 5).setNumberFormat('₦#,##0.00');
+    for (let rowNumber = 2; rowNumber <= lastRow; rowNumber++) {
+      paymentStatusApplyCalculationFormulas_(sheet, rowNumber);
+    }
+  }
+
+  return sheet;
+}
+
+function paymentStatusApplyCalculationFormulas_(sheet, rowNumber) {
+  sheet.getRange(rowNumber, 8).setFormula(
+    `=MAX(D${rowNumber}-SUM(E${rowNumber}:G${rowNumber}),0)`
+  );
+  sheet.getRange(rowNumber, 9).setFormula(
+    `=IF(SUM(E${rowNumber}:G${rowNumber})>=D${rowNumber},"Full Payment","Partial Payment")`
+  );
+}
+
+function paymentStatusUpsertRecord_(sheet, record) {
+  const email = paymentStatusNormalizeEmail_(record.email);
+  if (!email) throw new Error('Cannot synchronize a payment without an email address.');
+
+  const lastRow = sheet.getLastRow();
+  let targetRow = -1;
+  if (lastRow >= 2) {
+    const existingEmails = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+    for (let index = 0; index < existingEmails.length; index++) {
+      if (paymentStatusNormalizeEmail_(existingEmails[index][0]) === email) {
+        targetRow = index + 2;
+        break;
+      }
+    }
+  }
+
+  const action = targetRow === -1 ? 'created' : 'updated';
+  if (targetRow === -1) {
+    targetRow = Math.max(lastRow + 1, 2);
+    sheet.getRange(targetRow, 1, 1, PAYMENT_STATUS_HEADERS.length).setValues([[
+      email,
+      String(record.name || '').trim(),
+      String(record.phone || '').trim(),
+      PAYMENT_STATUS_PROGRAM_FEE,
+      paymentStatusParseAmount_(record.amountPaid),
+      '',
+      '',
+      '',
+      '',
+      String(record.paymentInfo || '').trim(),
+    ]]);
+  } else {
+    sheet.getRange(targetRow, 1, 1, 5).setValues([[
+      email,
+      String(record.name || '').trim(),
+      String(record.phone || '').trim(),
+      PAYMENT_STATUS_PROGRAM_FEE,
+      paymentStatusParseAmount_(record.amountPaid),
+    ]]);
+    sheet.getRange(targetRow, 10).setValue(String(record.paymentInfo || '').trim());
+  }
+
+  sheet.getRange(targetRow, 4, 1, 5).setNumberFormat('₦#,##0.00');
+  paymentStatusApplyCalculationFormulas_(sheet, targetRow);
+  return action;
 }
