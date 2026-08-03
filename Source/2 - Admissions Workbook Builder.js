@@ -2,13 +2,25 @@ const ADMISSIONS_DEFAULT_WORKBOOK_KEY = 'ADMISSIONS_DEFAULT_WORKBOOK_ID';
 
 const ADMISSIONS_SHEETS = {
   APPLICATION: 'Application sheet',
-  PAYMENT: 'Payment sheet',
+  PAYMENT: 'Payment Status',
   ATTENDANCE: 'Attendance List',
   PUNCTUALITY: 'Punctiality',
   ASSESSMENT_SUBMISSION: 'Assessment Submission',
   ASSESSMENT_SCORE: 'Assessment Score',
   CLASSWORK: 'Classwork',
 };
+
+const ADMISSIONS_APPLICATION_HEADERS = [
+  'Email',
+  'Name',
+  'Phone Number',
+  'Assessment Status',
+  'Admission Status',
+  'Payment Status',
+  'Notes',
+  'Amount Paid',
+  'Date paid',
+];
 
 /**
  * Spreadsheet menu with separate actions for create/update/email flows.
@@ -171,20 +183,13 @@ function admissionsBuildWorkbookStructure_(workbook, options) {
 
 function admissionsSetupApplicationSheet_(sheet, options) {
   const resetData = Boolean(options && options.resetData);
-  const headers = [
-    'Name',
-    'Email',
-    'Phone Number',
-    'Assessment Status',
-    'Admission Status',
-    'Payment Status',
-    'Notes',
-    'Amount Paid',
-    'Date paid',
-    'Column 1',
-  ];
-
-  const columnWidths = [250, 230, 180, 180, 180, 180, 240, 130, 120, 120];
+  let existingHeaders = [];
+  if (!resetData && sheet.getLastColumn() > 0) {
+    existingHeaders = sheet
+      .getRange(1, 1, 1, sheet.getLastColumn())
+      .getValues()[0];
+  }
+  const headers = admissionsResolveTemplateHeaders_(existingHeaders, resetData);
   const rowCountForTemplate = 1000;
   const firstDataRow = 2;
   const dataRows = rowCountForTemplate - 1;
@@ -210,14 +215,37 @@ function admissionsSetupApplicationSheet_(sheet, options) {
   sheet.setTabColor('#2f6b57');
   sheet.setRowHeight(1, 40);
 
-  for (let i = 0; i < columnWidths.length; i++) {
-    sheet.setColumnWidth(i + 1, columnWidths[i]);
+  const columnWidths = {
+    email: 230,
+    name: 250,
+    phonenumber: 180,
+    assessmentstatus: 180,
+    admissionstatus: 180,
+    paymentstatus: 180,
+    notes: 240,
+    amountpaid: 130,
+    datepaid: 150,
+  };
+  for (let i = 0; i < headers.length; i++) {
+    const normalizedHeader = admissionsNormalizeHeader_(headers[i]);
+    sheet.setColumnWidth(i + 1, columnWidths[normalizedHeader] || 150);
   }
 
   sheet.getRange(firstDataRow, 1, dataRows, headers.length).setVerticalAlignment('middle');
   sheet.getRange(firstDataRow, 1, dataRows, headers.length).setFontFamily('Roboto').setFontSize(10);
-  sheet.getRange(firstDataRow, 8, dataRows, 1).setNumberFormat('#,##0.00');
-  sheet.getRange(firstDataRow, 9, dataRows, 1).setNumberFormat('yyyy-mm-dd');
+
+  const assessmentIdx = admissionsFindColumnIndex_(headers, ['assessment', 'status']);
+  const admissionIdx = admissionsFindColumnIndex_(headers, ['admission', 'status']);
+  const paymentIdx = admissionsFindColumnIndex_(headers, ['payment', 'status']);
+  const amountPaidIdx = admissionsFindColumnIndex_(headers, ['amount', 'paid']);
+  const datePaidIdx = admissionsFindColumnIndex_(headers, ['date', 'paid']);
+
+  if (amountPaidIdx >= 0) {
+    sheet.getRange(firstDataRow, amountPaidIdx + 1, dataRows, 1).setNumberFormat('#,##0.00');
+  }
+  if (datePaidIdx >= 0) {
+    sheet.getRange(firstDataRow, datePaidIdx + 1, dataRows, 1).setNumberFormat('yyyy-mm-dd');
+  }
 
   const assessmentRule = SpreadsheetApp.newDataValidation()
     .requireValueInList(['Done', 'Pending', 'Not Done'], true)
@@ -232,9 +260,15 @@ function admissionsSetupApplicationSheet_(sheet, options) {
     .setAllowInvalid(false)
     .build();
 
-  sheet.getRange(firstDataRow, 4, dataRows, 1).setDataValidation(assessmentRule);
-  sheet.getRange(firstDataRow, 5, dataRows, 1).setDataValidation(admissionRule);
-  sheet.getRange(firstDataRow, 6, dataRows, 1).setDataValidation(paymentRule);
+  if (assessmentIdx >= 0) {
+    sheet.getRange(firstDataRow, assessmentIdx + 1, dataRows, 1).setDataValidation(assessmentRule);
+  }
+  if (admissionIdx >= 0) {
+    sheet.getRange(firstDataRow, admissionIdx + 1, dataRows, 1).setDataValidation(admissionRule);
+  }
+  if (paymentIdx >= 0) {
+    sheet.getRange(firstDataRow, paymentIdx + 1, dataRows, 1).setDataValidation(paymentRule);
+  }
 
   const tableRange = sheet.getRange(1, 1, rowCountForTemplate, headers.length);
   const filter = sheet.getFilter();
@@ -247,45 +281,78 @@ function admissionsSetupApplicationSheet_(sheet, options) {
     sheet.getRange(firstDataRow, 1, dataRows, headers.length).setBackground('#f8f9fa');
   }
 
-  const newRules = [
-    SpreadsheetApp.newConditionalFormatRule()
+  const newRules = [];
+  if (assessmentIdx >= 0) {
+    newRules.push(SpreadsheetApp.newConditionalFormatRule()
       .whenTextEqualTo('Done')
       .setBackground('#198754')
       .setFontColor('#ffffff')
-      .setRanges([sheet.getRange(firstDataRow, 4, dataRows, 1)])
-      .build(),
-    SpreadsheetApp.newConditionalFormatRule()
+      .setRanges([sheet.getRange(firstDataRow, assessmentIdx + 1, dataRows, 1)])
+      .build());
+  }
+  if (admissionIdx >= 0) {
+    newRules.push(SpreadsheetApp.newConditionalFormatRule()
       .whenTextEqualTo('Admitted')
       .setBackground('#198754')
       .setFontColor('#ffffff')
-      .setRanges([sheet.getRange(firstDataRow, 5, dataRows, 1)])
-      .build(),
-    SpreadsheetApp.newConditionalFormatRule()
+      .setRanges([sheet.getRange(firstDataRow, admissionIdx + 1, dataRows, 1)])
+      .build());
+  }
+  if (paymentIdx >= 0) {
+    const paymentRange = sheet.getRange(firstDataRow, paymentIdx + 1, dataRows, 1);
+    newRules.push(SpreadsheetApp.newConditionalFormatRule()
       .whenTextEqualTo('Paid')
       .setBackground('#198754')
       .setFontColor('#ffffff')
-      .setRanges([sheet.getRange(firstDataRow, 6, dataRows, 1)])
-      .build(),
-    SpreadsheetApp.newConditionalFormatRule()
+      .setRanges([paymentRange])
+      .build());
+    newRules.push(SpreadsheetApp.newConditionalFormatRule()
       .whenTextEqualTo('Partial')
       .setBackground('#f4b400')
       .setFontColor('#111111')
-      .setRanges([sheet.getRange(firstDataRow, 6, dataRows, 1)])
-      .build(),
-    SpreadsheetApp.newConditionalFormatRule()
+      .setRanges([paymentRange])
+      .build());
+    newRules.push(SpreadsheetApp.newConditionalFormatRule()
       .whenTextEqualTo('Not Paid')
       .setBackground('#c5221f')
       .setFontColor('#ffffff')
-      .setRanges([sheet.getRange(firstDataRow, 6, dataRows, 1)])
-      .build(),
-  ];
+      .setRanges([paymentRange])
+      .build());
+  }
 
   sheet.setConditionalFormatRules(newRules);
 }
 
+function admissionsResolveTemplateHeaders_(existingHeaders, resetData) {
+  if (resetData) return ADMISSIONS_APPLICATION_HEADERS.slice();
+
+  const headers = (existingHeaders || []).map((header) => String(header || '').trim());
+  while (headers.length > 0 && !headers[headers.length - 1]) headers.pop();
+  if (headers.length === 0) return ADMISSIONS_APPLICATION_HEADERS.slice();
+
+  const normalized = new Set(headers.map(admissionsNormalizeHeader_));
+  ADMISSIONS_APPLICATION_HEADERS.forEach((header) => {
+    const normalizedHeader = admissionsNormalizeHeader_(header);
+    if (!normalized.has(normalizedHeader)) {
+      headers.push(header);
+      normalized.add(normalizedHeader);
+    }
+  });
+  return headers;
+}
+
+function admissionsNormalizeHeader_(value) {
+  return String(value || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
 function admissionsCreateOtherSheets_(workbook) {
+  if (typeof paymentStatusEnsureSheet_ === 'function') {
+    paymentStatusEnsureSheet_(workbook);
+  } else if (!workbook.getSheetByName(ADMISSIONS_SHEETS.PAYMENT)) {
+    workbook.insertSheet(ADMISSIONS_SHEETS.PAYMENT);
+  }
+
   const otherSheets = [
-    ADMISSIONS_SHEETS.PAYMENT,
     ADMISSIONS_SHEETS.ATTENDANCE,
     ADMISSIONS_SHEETS.PUNCTUALITY,
     ADMISSIONS_SHEETS.ASSESSMENT_SUBMISSION,
@@ -330,6 +397,17 @@ function admissionsSyncEligibleLeads_(sourceWorkbook, targetWorkbook, options) {
     throw new Error(`Target sheet "${ADMISSIONS_SHEETS.APPLICATION}" not found.`);
   }
 
+  const targetHeaders = targetApplication
+    .getRange(1, 1, 1, targetApplication.getLastColumn())
+    .getValues()[0]
+    .map((header) => String(header || '').trim());
+  const targetNameIdx = admissionsFindColumnIndex_(targetHeaders, ['name']);
+  const targetEmailIdx = admissionsFindColumnIndex_(targetHeaders, ['email']);
+  const targetPhoneIdx = admissionsFindColumnIndex_(targetHeaders, ['phone']);
+  if (targetNameIdx < 0 || targetEmailIdx < 0 || targetPhoneIdx < 0) {
+    throw new Error('Target Application sheet must include Name, Email, and Phone Number columns.');
+  }
+
   const existingTargetEmails = replaceTargetData
     ? new Set()
     : admissionsExtractEmailSetFromSheet_(targetApplication);
@@ -372,20 +450,24 @@ function admissionsSyncEligibleLeads_(sourceWorkbook, targetWorkbook, options) {
     }
 
     seenKeys.add(dedupeKey);
-    output.push([name, String(row[emailIdx] || '').trim(), phone]);
+    const outputRow = new Array(targetHeaders.length).fill('');
+    outputRow[targetNameIdx] = name;
+    outputRow[targetEmailIdx] = String(row[emailIdx] || '').trim();
+    outputRow[targetPhoneIdx] = phone;
+    output.push(outputRow);
   }
 
   if (replaceTargetData) {
     const clearRows = Math.max(targetApplication.getMaxRows() - 1, 0);
     if (clearRows > 0) {
-      targetApplication.getRange(2, 1, clearRows, 3).clearContent();
+      targetApplication.getRange(2, 1, clearRows, targetHeaders.length).clearContent();
     }
     if (output.length > 0) {
-      targetApplication.getRange(2, 1, output.length, 3).setValues(output);
+      targetApplication.getRange(2, 1, output.length, targetHeaders.length).setValues(output);
     }
   } else if (output.length > 0) {
     const startRow = Math.max(targetApplication.getLastRow() + 1, 2);
-    targetApplication.getRange(startRow, 1, output.length, 3).setValues(output);
+    targetApplication.getRange(startRow, 1, output.length, targetHeaders.length).setValues(output);
   }
 
   return {

@@ -125,9 +125,10 @@ class FakeSheet {
 }
 
 class FakeWorkbook {
-  constructor(sheets = []) {
+  constructor(sheets = [], name = 'Test Workbook') {
     this.sheets = new Map();
     this.toasts = [];
+    this.name = name;
     sheets.forEach((sheet) => this.addSheet_(sheet));
   }
 
@@ -138,6 +139,7 @@ class FakeWorkbook {
   }
 
   getSheetByName(name) { return this.sheets.get(name) || null; }
+  getName() { return this.name; }
 
   insertSheet(name) {
     return this.addSheet_(new FakeSheet(name));
