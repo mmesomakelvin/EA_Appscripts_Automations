@@ -215,3 +215,134 @@ function paymentStatusUpsertRecord_(sheet, record) {
   paymentStatusApplyCalculationFormulas_(sheet, targetRow);
   return action;
 }
+
+function onEdit(e) {
+  return paymentStatusHandleEdit_(e);
+}
+
+function paymentStatusHandleEdit_(e) {
+  if (!e || !e.range) return null;
+
+  const range = e.range;
+  const sheet = range.getSheet();
+  const sheetName = sheet.getName();
+  const firstRow = range.getRow();
+  const lastRow = firstRow + range.getNumRows() - 1;
+  if (lastRow < 2) return null;
+
+  const workbook = e.source || sheet.getParent();
+  if (!workbook) return null;
+
+  if (sheetName === PAYMENT_STATUS_SHEETS.APPLICATION) {
+    const lastColumn = sheet.getLastColumn();
+    if (lastColumn < 1) return null;
+
+    const headers = sheet.getRange(1, 1, 1, lastColumn).getValues()[0];
+    const columns = paymentStatusResolveApplicationColumns_(headers);
+    const relevantColumns = [
+      columns.paymentStatus + 1,
+      columns.amountPaid + 1,
+      columns.paymentInfo + 1,
+    ];
+
+    if (!paymentStatusRangeIntersectsColumns_(range, relevantColumns)) return null;
+
+    const rowNumbers = [];
+    for (let rowNumber = Math.max(firstRow, 2); rowNumber <= lastRow; rowNumber++) {
+      rowNumbers.push(rowNumber);
+    }
+
+    return paymentStatusRunWithDocumentLock_(() =>
+      paymentStatusSyncApplicationRows_(workbook, rowNumbers)
+    );
+  }
+
+  if (sheetName === PAYMENT_STATUS_SHEETS.PAYMENT) {
+    if (!paymentStatusRangeIntersectsColumns_(range, [4, 5, 6, 7])) return null;
+
+    paymentStatusRunWithDocumentLock_(() => {
+      for (let rowNumber = Math.max(firstRow, 2); rowNumber <= lastRow; rowNumber++) {
+        paymentStatusApplyCalculationFormulas_(sheet, rowNumber);
+      }
+    });
+  }
+
+  return null;
+}
+
+function paymentStatusRangeIntersectsColumns_(range, columnNumbers) {
+  const firstColumn = range.getColumn();
+  const lastColumn = firstColumn + range.getNumColumns() - 1;
+  return columnNumbers.some(
+    (columnNumber) => columnNumber >= firstColumn && columnNumber <= lastColumn
+  );
+}
+
+function paymentStatusSyncApplicationRows_(workbook, rowNumbers) {
+  const summary = { created: 0, updated: 0, skipped: 0, invalid: 0 };
+  const applicationSheet = workbook.getSheetByName(PAYMENT_STATUS_SHEETS.APPLICATION);
+  if (!applicationSheet) {
+    throw new Error(`Sheet "${PAYMENT_STATUS_SHEETS.APPLICATION}" was not found.`);
+  }
+
+  const lastRow = applicationSheet.getLastRow();
+  const lastColumn = applicationSheet.getLastColumn();
+  if (lastRow < 2 || lastColumn < 1) return summary;
+
+  const headers = applicationSheet.getRange(1, 1, 1, lastColumn).getValues()[0];
+  const columns = paymentStatusResolveApplicationColumns_(headers);
+  const paymentSheet = paymentStatusEnsureSheet_(workbook);
+  const rawRows = applicationSheet.getRange(2, 1, lastRow - 1, lastColumn).getValues();
+  const displayRows = applicationSheet
+    .getRange(2, 1, lastRow - 1, lastColumn)
+    .getDisplayValues();
+  const selectedRows = rowNumbers ? new Set(rowNumbers) : null;
+
+  for (let index = 0; index < rawRows.length; index++) {
+    const rowNumber = index + 2;
+    if (selectedRows && !selectedRows.has(rowNumber)) continue;
+
+    const record = paymentStatusRecordFromApplicationRow_(
+      rawRows[index],
+      displayRows[index],
+      columns
+    );
+    const validation = paymentStatusValidateRecord_(record);
+    if (!validation.eligible) {
+      if (validation.reason === 'missing_email') summary.invalid++;
+      else summary.skipped++;
+      continue;
+    }
+
+    const action = paymentStatusUpsertRecord_(paymentSheet, record);
+    summary[action]++;
+  }
+
+  return summary;
+}
+
+function paymentStatusRunWithDocumentLock_(callback) {
+  if (typeof LockService === 'undefined') return callback();
+
+  const lock = LockService.getDocumentLock();
+  lock.waitLock(30000);
+  try {
+    return callback();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function syncExistingPayments() {
+  const workbook = SpreadsheetApp.getActiveSpreadsheet();
+  if (!workbook) throw new Error('Open the admissions spreadsheet and run again.');
+
+  const summary = paymentStatusRunWithDocumentLock_(() =>
+    paymentStatusSyncApplicationRows_(workbook, null)
+  );
+  const message =
+    `Payment sync complete: ${summary.created} created, ${summary.updated} updated, ` +
+    `${summary.skipped} skipped, ${summary.invalid} invalid.`;
+  workbook.toast(message, 'Payments', 8);
+  return summary;
+}

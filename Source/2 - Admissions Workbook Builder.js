@@ -26,11 +26,14 @@ function onOpen() {
     .addItem('Preview Cohort Welcome Emails', 'previewCohortWelcomeFollowUpEmails')
     .addItem('Send TEST Cohort Welcome Emails', 'sendTestCohortWelcomeFollowUpEmails')
     .addItem('Send LIVE Cohort Welcome Emails', 'sendLiveCohortWelcomeFollowUpEmails');
+  const paymentsMenu = ui.createMenu('Payments')
+    .addItem('Sync Existing Payments', 'syncExistingPayments');
 
   ui.createMenu('Automations')
     .addSubMenu(admissionsMenu)
     .addSubMenu(emailMenu)
     .addSubMenu(marketingMenu)
+    .addSubMenu(paymentsMenu)
     .addToUi();
 
   // Attach certificate menu from the certificate script file when available.
