@@ -250,7 +250,10 @@ function sept5CampaignBuildSchedule_(activationDate) {
   const activationDatePart = activationLocal.slice(0, 10);
   const [year, month, day] = activationDatePart.split('-').map(Number);
   const finalDueAt = new Date(SEPT5_CAMPAIGN_CONFIG.finalSendIso);
-  const schedule = [{ number: 1, dueAt: activationDate, isFinal: false }];
+  const schedule = [];
+  if (activationDate.getTime() < finalDueAt.getTime()) {
+    schedule.push({ number: 1, dueAt: activationDate, isFinal: false });
+  }
 
   for (let number = 2; number <= 8; number += 1) {
     const localDay = new Date(Date.UTC(year, month - 1, day + (number - 1) * 3));

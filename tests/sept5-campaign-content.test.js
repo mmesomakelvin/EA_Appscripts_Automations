@@ -138,6 +138,18 @@ test('global cohort schedule uses Lagos calendar dates and preserves only the fi
   assert.equal(lateSchedule.at(-1).dueAt.toISOString(), '2026-09-05T08:00:00.000Z');
 });
 
+test('global cohort schedule omits Email 1 when activation is at or after the final send', () => {
+  const finalSendActivation = api.sept5CampaignBuildSchedule_(new Date('2026-09-05T08:00:00.000Z'));
+  assert.deepEqual(Array.from(finalSendActivation, (item) => [item.number, item.dueAt.toISOString()]), [
+    [9, '2026-09-05T08:00:00.000Z'],
+  ]);
+
+  const afterFinalActivation = api.sept5CampaignBuildSchedule_(new Date('2026-09-05T08:00:01.000Z'));
+  assert.deepEqual(Array.from(afterFinalActivation, (item) => [item.number, item.dueAt.toISOString()]), [
+    [9, '2026-09-05T08:00:00.000Z'],
+  ]);
+});
+
 test('stored schedules deserialize to valid dates and retain their final flags', () => {
   const schedule = api.sept5CampaignBuildSchedule_(new Date('2026-08-04T08:15:00.000Z'));
   const stored = schedule.map((item) => ({
