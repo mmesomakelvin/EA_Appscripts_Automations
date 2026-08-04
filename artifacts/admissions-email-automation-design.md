@@ -2,7 +2,21 @@
 
 Date: 2026-08-04
 
-Status: Approved for specification review
+Status: Implemented locally; pending clasp deployment and live verification
+
+## Implementation Evidence
+
+Implementation branch: `agent/admissions-email-automation`
+
+- `e082dda` — admissions email eligibility rules and approved content
+- `845a5da` — non-sending setup, existing-student protection, and idempotent trigger installation
+- `af28755` — authorized edit handler, send-state transitions, duplicate prevention, and payment-trigger separation
+- `0e65dea` — safe test command, Admissions Email menu, and Application status header
+- Full local verification on 2026-08-04: 55 tests passed, 0 failed.
+- Apps Script syntax verification: all 8 JavaScript source files passed `node --check`.
+- `git diff --check`: passed with no whitespace errors.
+- GitHub push: all four implementation phases are present on the remote branch.
+- Clasp deployment and controlled live verification remain pending.
 
 ## Objective
 

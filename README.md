@@ -12,6 +12,7 @@ Automation repo for Data School workflows.
 - `Source/5 - Student Progress Report.js`
 - `Source/6 - Cohort Welcome Follow-up Email.js`
 - `Source/7 - Payment Status Automation.js`
+- `Source/8 - Admissions Email Automation.js`
 - `tests/` (dependency-free Node tests for payment rules and spreadsheet behavior)
 - `artifacts/` (design and phased implementation records)
 
@@ -36,7 +37,7 @@ clasp.cmd status
 clasp.cmd push
 ```
 
-`clasp.cmd status` should show all seven numbered script files plus `appsscript.json`.
+`clasp.cmd status` should show all eight numbered script files plus `appsscript.json`.
 
 If clasp reports `Skipping push` after an intentional verified change, use `clasp.cmd push --force` only after confirming `.clasp.json` contains the intended script ID.
 
@@ -57,6 +58,36 @@ Lead import excludes:
 - `Notes = Not Interested`
 - Anyone in `Attendance List`
 - Emails already in `Payment Status`
+
+## Admissions Email Automation
+
+The admissions email is sent automatically only for a future Application row that meets all of these conditions:
+
+- `Assessment Status` is `Done`.
+- `Admission Status` is `Admitted`.
+- `Payment Status` is not `Paid`.
+- Email is valid.
+- `Admission Email Status` is blank.
+
+Changing Payment Status alone never sends this email. The automatic handler reacts only when Assessment Status or Admission Status is edited, and either dropdown may be completed first.
+
+### Safe setup
+
+1. Run `Automations > Admissions Email > Send TEST Admission Email`.
+2. Enter an address you control and review the subject, formatting, dates, ₦175,000 total fee, two ₦87,500 installments, bank details, venue, and phone number.
+3. Confirm you are signed into `edubridgeadmissions@gmail.com`.
+4. Run `Automations > Admissions Email > Set Up Automatic Admission Emails` once and approve the requested Google permissions.
+
+Setup sends no email. It first adds `Admission Email Status` when needed and marks every current `Done + Admitted` row as `PREVIOUSLY SENT (before automation) on ...`, including students already marked Paid. It then replaces duplicate admissions handlers with exactly one authorized edit trigger. Emails are sent from the Google account that ran setup.
+
+### Send statuses and retry
+
+- `SENDING on ...` is written before Google is asked to send.
+- `SENT on ...` confirms successful delivery to MailApp.
+- `FAILED on ...: <error>` records a sending error.
+- `PREVIOUSLY SENT (before automation) on ...` protects an existing admitted student.
+
+Any nonblank status prevents another automatic attempt. To retry a failed row deliberately, clear its Admission Email Status and then edit Assessment Status or Admission Status again. Do not clear SENT or PREVIOUSLY SENT statuses unless a repeat email is genuinely intended.
 
 ## Payment Status Automation
 
@@ -117,7 +148,7 @@ The menu action and visible button run the same safe backfill function.
 node --test tests/*.test.js
 ```
 
-These tests cover eligibility, Naira amount parsing, full/partial classification, formulas, Email-first layouts, strict Email/Name correction, automatic edits, backfill, duplicate prevention, installment preservation, menus, admissions compatibility, and reminder totals.
+These tests cover admissions-email eligibility and send safety, Naira amount parsing, full/partial classification, formulas, Email-first layouts, strict Email/Name correction, automatic edits, backfill, duplicate prevention, installment preservation, menus, admissions compatibility, and reminder totals.
 
 ## Payment Reminder Features
 
@@ -164,6 +195,8 @@ Behavior:
 
 - `Automations > Admissions > Create New Workbook`
 - `Automations > Admissions > Update Default Workbook`
+- `Automations > Admissions Email > Send TEST Admission Email`
+- `Automations > Admissions Email > Set Up Automatic Admission Emails`
 - `Automations > Email > Preview Payment Reminder Emails`
 - `Automations > Email > Send TEST Payment Reminder Emails`
 - `Automations > Email > Send LIVE Payment Reminder Emails`
@@ -186,3 +219,4 @@ Numbered file names are used to keep a clear visual order in the editor:
 5. Student Progress Report
 6. Cohort Welcome Follow-up Email
 7. Payment Status Automation
+8. Admissions Email Automation
