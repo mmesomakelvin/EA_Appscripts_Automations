@@ -54,6 +54,9 @@ function paymentStatusValidateRecord_(record) {
   if (!paymentStatusNormalizeEmail_(record.email)) {
     return { eligible: false, reason: 'missing_email' };
   }
+  if (!paymentStatusLooksLikeEmail_(record.email)) {
+    return { eligible: false, reason: 'invalid_email' };
+  }
   if (paymentStatusParseAmount_(record.amountPaid) <= 0) {
     return { eligible: false, reason: 'missing_amount' };
   }
@@ -416,7 +419,12 @@ function paymentStatusSyncApplicationRows_(workbook, rowNumbers) {
     );
     const validation = paymentStatusValidateRecord_(record);
     if (!validation.eligible) {
-      if (validation.reason === 'missing_email') summary.invalid++;
+      if (
+        validation.reason === 'missing_email' ||
+        validation.reason === 'invalid_email'
+      ) {
+        summary.invalid++;
+      }
       else summary.skipped++;
       continue;
     }

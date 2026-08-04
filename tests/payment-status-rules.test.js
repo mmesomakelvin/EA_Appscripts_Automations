@@ -90,6 +90,16 @@ test('rejects an Application record with no email', () => {
   assert.equal(result.reason, 'missing_email');
 });
 
+test('rejects an Application record whose Email field is not an email address', () => {
+  const result = rules.paymentStatusValidateRecord_({
+    email: 'Student Name',
+    paymentStatus: 'Paid',
+    amountPaid: 95000,
+    paymentInfo: '2026-07-28',
+  });
+  assert.equal(result.reason, 'invalid_email');
+});
+
 test('rejects an Application record that is not marked Paid', () => {
   const result = rules.paymentStatusValidateRecord_({
     email: 'a@example.com',

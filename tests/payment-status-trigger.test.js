@@ -215,6 +215,26 @@ test('public backfill command returns a summary and displays it to the operator'
   assert.match(activeWorkbook.toasts[0].message, /1 created, 0 updated, 0 skipped, 0 invalid/);
 });
 
+test('sync repairs a swapped duplicate and does not recreate it from an invalid Application email', () => {
+  const application = new FakeSheet('Application sheet', [
+    applicationHeaders,
+    applicationRow('mmesoma', 'Paid', 95000, '2026-07-28', 'mmesomakelvin@gmail.com'),
+  ]);
+  const payment = new FakeSheet('Payment Status', [
+    paymentHeaders,
+    ['mmesomakelvin@gmail.com', 'mmesoma', '903333', 175000, 95000, '', '', 80000, 'Partial Payment', '2026-07-28'],
+    ['mmesoma', 'mmesomakelvin@gmail.com', '903333', 175000, 95000, '', '', 80000, 'Partial Payment', '2026-07-28'],
+  ]);
+  const workbook = new FakeWorkbook([application, payment]);
+
+  const result = api.paymentStatusSyncApplicationRows_(workbook, null);
+
+  assert.deepEqual({ ...result }, { created: 0, updated: 0, skipped: 0, invalid: 1 });
+  assert.equal(payment.getLastRow(), 2);
+  assert.equal(payment.values[1][0], 'mmesomakelvin@gmail.com');
+  assert.equal(payment.values[1][1], 'mmesoma');
+});
+
 test('Automations menu exposes the existing-payment sync control', () => {
   const ui = new FakeUi();
   const admissionsPath = path.join(__dirname, '..', 'Source', '2 - Admissions Workbook Builder.js');
