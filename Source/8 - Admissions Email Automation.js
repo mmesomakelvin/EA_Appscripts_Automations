@@ -193,6 +193,32 @@ EduBridge Academy Team`;
   };
 }
 
+function sendTestAdmissionEmail() {
+  const ui = SpreadsheetApp.getUi();
+  const response = ui.prompt(
+    'Send TEST Admission Email',
+    'Enter the email address that should receive one test message:',
+    ui.ButtonSet.OK_CANCEL
+  );
+  if (response.getSelectedButton() !== ui.Button.OK) return 0;
+
+  const testRecipient = admissionEmailNormalize_(response.getResponseText());
+  if (!admissionEmailLooksLikeEmail_(testRecipient)) {
+    ui.alert('Enter a valid email address. No test email was sent.');
+    return 0;
+  }
+
+  const content = admissionEmailBuildContent_();
+  MailApp.sendEmail({
+    to: testRecipient,
+    subject: `[TEST] ${content.subject}`,
+    body: `TEST MODE ONLY\n\n${content.body}`,
+    htmlBody: `<p><strong>TEST MODE ONLY</strong></p>${content.htmlBody}`,
+  });
+  ui.alert(`Test admission email sent to ${testRecipient}.`);
+  return 1;
+}
+
 function admissionEmailEnsureStatusColumn_(sheet) {
   const lastColumn = Math.max(sheet.getLastColumn(), 1);
   const headers = sheet.getRange(1, 1, 1, lastColumn).getValues()[0];

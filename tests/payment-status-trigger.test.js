@@ -386,6 +386,16 @@ test('Automations menu exposes the existing-payment sync control', () => {
   assert.deepEqual(payments.items, [
     { label: 'Sync Existing Payments', functionName: 'syncExistingPayments' },
   ]);
+  const admissionsEmail = automations.subMenus.find(
+    (menu) => menu.title === 'Admissions Email'
+  );
+  assert.deepEqual(admissionsEmail.items, [
+    { label: 'Send TEST Admission Email', functionName: 'sendTestAdmissionEmail' },
+    {
+      label: 'Set Up Automatic Admission Emails',
+      functionName: 'setupAutomaticAdmissionEmails',
+    },
+  ]);
 });
 
 test('payment and admissions automations keep separate edit entry points', () => {

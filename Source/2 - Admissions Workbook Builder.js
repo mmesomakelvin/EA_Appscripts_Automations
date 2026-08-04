@@ -20,6 +20,7 @@ const ADMISSIONS_APPLICATION_HEADERS = [
   'Notes',
   'Amount Paid',
   'Date paid',
+  'Admission Email Status',
 ];
 
 /**
@@ -30,6 +31,9 @@ function onOpen() {
   const admissionsMenu = ui.createMenu('Admissions')
     .addItem('Create New Workbook', 'buttonCreateAdmissionsWorkbook')
     .addItem('Update Default Workbook', 'buttonUpdateDefaultAdmissionsWorkbook');
+  const admissionsEmailMenu = ui.createMenu('Admissions Email')
+    .addItem('Send TEST Admission Email', 'sendTestAdmissionEmail')
+    .addItem('Set Up Automatic Admission Emails', 'setupAutomaticAdmissionEmails');
   const emailMenu = ui.createMenu('Email')
     .addItem('Preview Payment Reminder Emails', 'previewPaymentReminderEmails')
     .addItem('Send TEST Payment Reminder Emails', 'sendTestPaymentReminderEmails')
@@ -43,6 +47,7 @@ function onOpen() {
 
   ui.createMenu('Automations')
     .addSubMenu(admissionsMenu)
+    .addSubMenu(admissionsEmailMenu)
     .addSubMenu(emailMenu)
     .addSubMenu(marketingMenu)
     .addSubMenu(paymentsMenu)

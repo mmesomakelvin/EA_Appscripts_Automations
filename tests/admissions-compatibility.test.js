@@ -13,10 +13,11 @@ const { exports: api } = loadAppsScript(sourcePath, `({
 })`);
 
 test('Application template defaults to Email-first order', () => {
-  assert.deepEqual(
-    [...api.admissionsResolveTemplateHeaders_([], true)].slice(0, 3),
-    ['Email', 'Name', 'Phone Number']
-  );
+  const headers = [...api.admissionsResolveTemplateHeaders_([], true)];
+
+  assert.deepEqual(headers.slice(0, 3), ['Email', 'Name', 'Phone Number']);
+  assert.equal(headers.at(-1), 'Admission Email Status');
+  assert.equal(headers.filter((header) => header === 'Admission Email Status').length, 1);
 });
 
 test('Application template preserves existing Email-first columns and extras', () => {
@@ -27,7 +28,7 @@ test('Application template preserves existing Email-first columns and extras', (
 
   assert.deepEqual(
     [...api.admissionsResolveTemplateHeaders_(existing, false)],
-    existing
+    [...existing, 'Admission Email Status']
   );
 });
 

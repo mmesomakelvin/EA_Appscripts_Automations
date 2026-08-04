@@ -26,6 +26,7 @@ const admissionEmailExports = `({
   admissionEmailProcessRow_: typeof admissionEmailProcessRow_ === 'undefined' ? undefined : admissionEmailProcessRow_,
   admissionEmailHandleEdit_: typeof admissionEmailHandleEdit_ === 'undefined' ? undefined : admissionEmailHandleEdit_,
   admissionEmailOnEdit: typeof admissionEmailOnEdit === 'undefined' ? undefined : admissionEmailOnEdit,
+  sendTestAdmissionEmail: typeof sendTestAdmissionEmail === 'undefined' ? undefined : sendTestAdmissionEmail,
 })`;
 
 function loadAdmissionEmailApi(globals = {}) {
@@ -438,4 +439,66 @@ test('MailApp failure records FAILED, releases the lock, and blocks automatic re
   );
   assert.deepEqual(runtime.lockActivity.waitArguments, [30000, 30000]);
   assert.equal(runtime.lockActivity.releases, 2);
+});
+
+function createPromptUi(responseText, selectedButton = 'OK') {
+  const alerts = [];
+  return {
+    Button: { OK: 'OK', CANCEL: 'CANCEL' },
+    ButtonSet: { OK_CANCEL: 'OK_CANCEL' },
+    prompt: () => ({
+      getSelectedButton: () => selectedButton,
+      getResponseText: () => responseText,
+    }),
+    alert: (message) => alerts.push(String(message)),
+    alerts,
+  };
+}
+
+test('TEST Admission email goes only to the entered address and never opens Application data', () => {
+  const ui = createPromptUi('  operator@example.com  ');
+  const sentMessages = [];
+  const testApi = loadAdmissionEmailApi({
+    SpreadsheetApp: {
+      getUi: () => ui,
+      getActiveSpreadsheet: () => {
+        throw new Error('TEST mode must not open the active workbook');
+      },
+    },
+    MailApp: {
+      sendEmail: (message) => sentMessages.push({ ...message }),
+    },
+  });
+
+  const result = testApi.sendTestAdmissionEmail();
+
+  assert.equal(result, 1);
+  assert.equal(sentMessages.length, 1);
+  assert.equal(sentMessages[0].to, 'operator@example.com');
+  assert.equal(
+    sentMessages[0].subject,
+    '[TEST] Admission to EduBridge Academy Data School'
+  );
+  assert.match(sentMessages[0].body, /^TEST MODE ONLY/);
+  assert.match(sentMessages[0].htmlBody, /<strong>TEST MODE ONLY<\/strong>/);
+});
+
+test('cancelled or invalid TEST Admission addresses send nothing', () => {
+  const sentMessages = [];
+  const cancelledUi = createPromptUi('operator@example.com', 'CANCEL');
+  const invalidUi = createPromptUi('not an email');
+
+  const cancelledApi = loadAdmissionEmailApi({
+    SpreadsheetApp: { getUi: () => cancelledUi },
+    MailApp: { sendEmail: (message) => sentMessages.push(message) },
+  });
+  const invalidApi = loadAdmissionEmailApi({
+    SpreadsheetApp: { getUi: () => invalidUi },
+    MailApp: { sendEmail: (message) => sentMessages.push(message) },
+  });
+
+  assert.equal(cancelledApi.sendTestAdmissionEmail(), 0);
+  assert.equal(invalidApi.sendTestAdmissionEmail(), 0);
+  assert.equal(sentMessages.length, 0);
+  assert.match(invalidUi.alerts[0], /valid email address/i);
 });
