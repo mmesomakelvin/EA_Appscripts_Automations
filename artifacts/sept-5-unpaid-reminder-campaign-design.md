@@ -216,7 +216,7 @@ Every email includes:
 - a request to reply YES or NO;
 - the ₦87,500 initial installment and ₦175,000 full fee;
 - Zenith Bank, account 1310251311, EduBridge Academy International Limited;
-- a request to reply with proof of payment;
+- this exact payment sentence: `Make payment using the account details below to secure your spot, and send us a copy of the receipt once payment is made.`;
 - contact phone 09034569802; and
 - EduBridge Academy Admissions Team sign-off.
 
@@ -229,13 +229,15 @@ Emails 1–8 end with this exact block:
 > **YES — I am available for the September 5 cohort.**  
 > **NO — I will not be attending this cohort.**
 >
-> To secure your place, you can pay the ₦87,500 initial installment or the full program fee of ₦175,000.
+> You can pay the ₦87,500 initial installment or the full program fee of ₦175,000.
+>
+> **Make payment using the account details below to secure your spot, and send us a copy of the receipt once payment is made.**
 >
 > **Bank:** Zenith Bank  
 > **Account Number:** 1310251311  
 > **Account Name:** EduBridge Academy International Limited
 >
-> After payment, reply with your proof of payment so we can confirm your place. If you need clarification, call 09034569802.
+> If you need clarification, call 09034569802.
 >
 > Kind regards,  
 > **EduBridge Academy Admissions Team**
@@ -402,13 +404,13 @@ The program runs for 10 weekends and covers practical Excel, SQL, Power BI, anal
 
 Reply **YES** now if you want to join, or call 09034569802 immediately so the admissions team can guide you.
 
-To secure your place, you can pay the ₦87,500 initial installment or the full program fee of ₦175,000.
+You can pay the ₦87,500 initial installment or the full program fee of ₦175,000.
+
+**Make payment using the account details below to secure your spot, and send us a copy of the receipt once payment is made.**
 
 **Bank:** Zenith Bank  
 **Account Number:** 1310251311  
 **Account Name:** EduBridge Academy International Limited
-
-After payment, reply with your proof of payment.
 
 If you will not attend this cohort, reply **NO** and we will stop further campaign messages.
 
@@ -441,7 +443,8 @@ Automated tests will prove:
 - ordinary emails due on or after September 5 are omitted;
 - Email 9 is due only on September 5 and is the final message;
 - late admissions join the next future message without backfill;
-- all nine subjects, core benefit claims, fee values, bank details, YES/NO request, and contact number are present;
+- all nine subjects, core benefit claims, fee values, bank details, YES/NO request, receipt instruction, and contact number are present;
+- every assembled email contains the exact sentence `Make payment using the account details below to secure your spot, and send us a copy of the receipt once payment is made.`;
 - preview and TEST mode modify no LIVE student or log data;
 - setup sends nothing and leaves exactly one hourly plus one edit trigger in paused state;
 - activation requires confirmation before changing the campaign to active;
