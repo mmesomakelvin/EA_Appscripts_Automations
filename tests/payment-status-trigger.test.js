@@ -97,7 +97,10 @@ test('does nothing until Paid, amount, and payment information all exist', () =>
 
   const result = api.paymentStatusHandleEdit_(editEvent(workbook, application, 2, 6));
 
-  assert.deepEqual({ ...result }, { created: 0, updated: 0, skipped: 1, invalid: 0 });
+  assert.deepEqual(
+    { ...result },
+    { created: 0, updated: 0, skipped: 1, invalid: 0, corrected: 0 }
+  );
   assert.equal(workbook.getSheetByName('Payment Status').values.length, 1);
 });
 
@@ -110,11 +113,107 @@ test('syncs automatically after the last required field is edited', () => {
 
   const result = api.paymentStatusHandleEdit_(editEvent(workbook, application, 2, 9));
 
-  assert.deepEqual({ ...result }, { created: 1, updated: 0, skipped: 0, invalid: 0 });
+  assert.deepEqual(
+    { ...result },
+    { created: 1, updated: 0, skipped: 0, invalid: 0, corrected: 0 }
+  );
   const payment = workbook.getSheetByName('Payment Status');
   assert.equal(payment.values.length, 2);
   assert.equal(payment.values[1][0], 'student@example.com');
   assert.equal(payment.values[1][4], 87500);
+});
+
+test('identity edit corrects a reversed eligible row and synchronizes its payment', () => {
+  const application = new FakeSheet('Application sheet', [
+    applicationHeaders,
+    applicationRow('MMESOMA', 'Paid', 87500, '2026-07-28', 'MMESOMAKELVIN@GMAIL.COM'),
+  ]);
+  const workbook = new FakeWorkbook([application]);
+
+  const result = api.paymentStatusHandleEdit_(editEvent(workbook, application, 2, 2));
+
+  assert.deepEqual(application.values[1].slice(0, 2), [
+    'MMESOMAKELVIN@GMAIL.COM',
+    'MMESOMA',
+  ]);
+  assert.deepEqual({ ...result }, {
+    created: 1,
+    updated: 0,
+    skipped: 0,
+    invalid: 0,
+    corrected: 1,
+  });
+  const payment = workbook.getSheetByName('Payment Status');
+  assert.equal(payment.values[1][0], 'mmesomakelvin@gmail.com');
+  assert.equal(payment.values[1][1], 'MMESOMA');
+  assert.equal(payment.values[1][4], 87500);
+});
+
+test('pasted identity range corrects only safely reversed Application rows', () => {
+  const rows = [
+    applicationRow('Name One', 'Paid', 50000, 'July 1', 'one@example.com'),
+    applicationRow('two@example.com', 'Not Paid', '', '', 'Two'),
+    applicationRow('first@example.com', 'Not Paid', '', '', 'second@example.com'),
+    applicationRow('Name Four', 'Not Paid', '', '', 'Four'),
+  ];
+  const originalTails = rows.map((row) => row.slice(2));
+  const application = new FakeSheet('Application sheet', [applicationHeaders, ...rows]);
+  const workbook = new FakeWorkbook([application]);
+
+  const result = api.paymentStatusHandleEdit_(
+    editEvent(workbook, application, 2, 1, rows.length, 2)
+  );
+
+  assert.deepEqual(application.values[1].slice(0, 2), ['one@example.com', 'Name One']);
+  assert.deepEqual(application.values[2].slice(0, 2), ['two@example.com', 'Two']);
+  assert.deepEqual(application.values[3].slice(0, 2), [
+    'first@example.com',
+    'second@example.com',
+  ]);
+  assert.deepEqual(application.values[4].slice(0, 2), ['Name Four', 'Four']);
+  application.values.slice(1).forEach((row, index) => {
+    assert.deepEqual(row.slice(2), originalTails[index]);
+  });
+  assert.deepEqual({ ...result }, {
+    created: 1,
+    updated: 0,
+    skipped: 3,
+    invalid: 0,
+    corrected: 1,
+  });
+});
+
+test('backfill corrects a reversed identity once and reuses its Payment Status row', () => {
+  const application = new FakeSheet('Application sheet', [
+    applicationHeaders,
+    applicationRow('MMESOMA', 'Paid', 87500, '2026-07-28', 'MMESOMAKELVIN@GMAIL.COM'),
+  ]);
+  const workbook = new FakeWorkbook([application]);
+
+  const first = api.paymentStatusSyncApplicationRows_(workbook, null);
+  const second = api.paymentStatusSyncApplicationRows_(workbook, null);
+
+  assert.deepEqual(application.values[1].slice(0, 2), [
+    'MMESOMAKELVIN@GMAIL.COM',
+    'MMESOMA',
+  ]);
+  assert.deepEqual({ ...first }, {
+    created: 1,
+    updated: 0,
+    skipped: 0,
+    invalid: 0,
+    corrected: 1,
+  });
+  assert.deepEqual({ ...second }, {
+    created: 0,
+    updated: 1,
+    skipped: 0,
+    invalid: 0,
+    corrected: 0,
+  });
+  const payment = workbook.getSheetByName('Payment Status');
+  assert.equal(payment.getLastRow(), 2);
+  assert.equal(payment.values[1][0], 'mmesomakelvin@gmail.com');
 });
 
 test('handles an edit spanning multiple Application rows', () => {
@@ -128,7 +227,10 @@ test('handles an edit spanning multiple Application rows', () => {
 
   const result = api.paymentStatusHandleEdit_(editEvent(workbook, application, 2, 6, 3, 3));
 
-  assert.deepEqual({ ...result }, { created: 2, updated: 0, skipped: 1, invalid: 0 });
+  assert.deepEqual(
+    { ...result },
+    { created: 2, updated: 0, skipped: 1, invalid: 0, corrected: 0 }
+  );
   assert.equal(workbook.getSheetByName('Payment Status').values.length, 3);
 });
 
@@ -151,7 +253,10 @@ test('backfill reports created updated skipped and invalid rows', () => {
 
   const result = api.paymentStatusSyncApplicationRows_(workbook, null);
 
-  assert.deepEqual({ ...result }, { created: 2, updated: 1, skipped: 3, invalid: 1 });
+  assert.deepEqual(
+    { ...result },
+    { created: 2, updated: 1, skipped: 3, invalid: 1, corrected: 0 }
+  );
   assert.equal(payment.values.length, 4);
   assert.equal(payment.values[1][5], 25000);
 });
@@ -169,7 +274,10 @@ test('changing Application status away from Paid does not delete payment history
 
   const result = api.paymentStatusHandleEdit_(editEvent(workbook, application, 2, 6));
 
-  assert.deepEqual({ ...result }, { created: 0, updated: 0, skipped: 1, invalid: 0 });
+  assert.deepEqual(
+    { ...result },
+    { created: 0, updated: 0, skipped: 1, invalid: 0, corrected: 0 }
+  );
   assert.equal(payment.values.length, 2);
 });
 
@@ -216,7 +324,7 @@ test('ignores unrelated sheets, header edits, and unrelated Application columns'
 
   assert.equal(api.paymentStatusHandleEdit_(editEvent(workbook, other, 2, 1)), null);
   assert.equal(api.paymentStatusHandleEdit_(editEvent(workbook, application, 1, 6)), null);
-  assert.equal(api.paymentStatusHandleEdit_(editEvent(workbook, application, 2, 2)), null);
+  assert.equal(api.paymentStatusHandleEdit_(editEvent(workbook, application, 2, 3)), null);
   assert.equal(workbook.getSheetByName('Payment Status'), null);
 });
 
@@ -229,7 +337,10 @@ test('public backfill command returns a summary and displays it to the operator'
 
   const result = api.syncExistingPayments();
 
-  assert.deepEqual({ ...result }, { created: 1, updated: 0, skipped: 0, invalid: 0 });
+  assert.deepEqual(
+    { ...result },
+    { created: 1, updated: 0, skipped: 0, invalid: 0, corrected: 0 }
+  );
   assert.equal(activeWorkbook.toasts.length, 1);
   assert.match(activeWorkbook.toasts[0].message, /1 created, 0 updated, 0 skipped, 0 invalid/);
 });
@@ -248,7 +359,14 @@ test('sync repairs a swapped duplicate and does not recreate it from an invalid 
 
   const result = api.paymentStatusSyncApplicationRows_(workbook, null);
 
-  assert.deepEqual({ ...result }, { created: 0, updated: 0, skipped: 0, invalid: 1 });
+  assert.deepEqual(
+    { ...result },
+    { created: 0, updated: 1, skipped: 0, invalid: 0, corrected: 1 }
+  );
+  assert.deepEqual(application.values[1].slice(0, 2), [
+    'mmesomakelvin@gmail.com',
+    'mmesoma',
+  ]);
   assert.equal(payment.getLastRow(), 2);
   assert.equal(payment.values[1][0], 'mmesomakelvin@gmail.com');
   assert.equal(payment.values[1][1], 'mmesoma');

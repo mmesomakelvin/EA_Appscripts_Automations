@@ -392,6 +392,8 @@ function paymentStatusHandleEdit_(e) {
     const headers = sheet.getRange(1, 1, 1, lastColumn).getValues()[0];
     const columns = paymentStatusResolveApplicationColumns_(headers);
     const relevantColumns = [
+      columns.email + 1,
+      columns.name + 1,
       columns.paymentStatus + 1,
       columns.amountPaid + 1,
       columns.paymentInfo + 1,
@@ -431,7 +433,7 @@ function paymentStatusRangeIntersectsColumns_(range, columnNumbers) {
 }
 
 function paymentStatusSyncApplicationRows_(workbook, rowNumbers) {
-  const summary = { created: 0, updated: 0, skipped: 0, invalid: 0 };
+  const summary = { created: 0, updated: 0, skipped: 0, invalid: 0, corrected: 0 };
   const applicationSheet = workbook.getSheetByName(PAYMENT_STATUS_SHEETS.APPLICATION);
   if (!applicationSheet) {
     throw new Error(`Sheet "${PAYMENT_STATUS_SHEETS.APPLICATION}" was not found.`);
@@ -443,6 +445,11 @@ function paymentStatusSyncApplicationRows_(workbook, rowNumbers) {
 
   const headers = applicationSheet.getRange(1, 1, 1, lastColumn).getValues()[0];
   const columns = paymentStatusResolveApplicationColumns_(headers);
+  summary.corrected = paymentStatusCorrectApplicationIdentities_(
+    applicationSheet,
+    columns,
+    rowNumbers
+  );
   const paymentSheet = paymentStatusEnsureSheet_(workbook);
   const rawRows = applicationSheet.getRange(2, 1, lastRow - 1, lastColumn).getValues();
   const displayRows = applicationSheet
@@ -499,7 +506,8 @@ function syncExistingPayments() {
   );
   const message =
     `Payment sync complete: ${summary.created} created, ${summary.updated} updated, ` +
-    `${summary.skipped} skipped, ${summary.invalid} invalid.`;
+    `${summary.skipped} skipped, ${summary.invalid} invalid, ` +
+    `${summary.corrected} Email/Name pair(s) corrected.`;
   workbook.toast(message, 'Payments', 8);
   return summary;
 }
