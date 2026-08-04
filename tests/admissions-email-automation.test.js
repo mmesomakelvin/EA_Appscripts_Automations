@@ -22,6 +22,10 @@ const admissionEmailExports = `({
   admissionEmailMarkExistingRows_: typeof admissionEmailMarkExistingRows_ === 'undefined' ? undefined : admissionEmailMarkExistingRows_,
   admissionEmailReplaceHandlerTriggers_: typeof admissionEmailReplaceHandlerTriggers_ === 'undefined' ? undefined : admissionEmailReplaceHandlerTriggers_,
   setupAutomaticAdmissionEmails: typeof setupAutomaticAdmissionEmails === 'undefined' ? undefined : setupAutomaticAdmissionEmails,
+  admissionEmailRangeIntersectsColumns_: typeof admissionEmailRangeIntersectsColumns_ === 'undefined' ? undefined : admissionEmailRangeIntersectsColumns_,
+  admissionEmailProcessRow_: typeof admissionEmailProcessRow_ === 'undefined' ? undefined : admissionEmailProcessRow_,
+  admissionEmailHandleEdit_: typeof admissionEmailHandleEdit_ === 'undefined' ? undefined : admissionEmailHandleEdit_,
+  admissionEmailOnEdit: typeof admissionEmailOnEdit === 'undefined' ? undefined : admissionEmailOnEdit,
 })`;
 
 function loadAdmissionEmailApi(globals = {}) {
@@ -276,4 +280,162 @@ test('setup is non-sending, protects existing rows first, and leaves exactly one
   ]);
   assert.match(application.readCell_(2, 10), /^PREVIOUSLY SENT \(before automation\) on /);
   assert.match(application.readCell_(3, 10), /^PREVIOUSLY SENT \(before automation\) on /);
+});
+
+function editEvent(workbook, sheet, row, column, numRows = 1, numColumns = 1) {
+  return {
+    source: workbook,
+    range: sheet.getRange(row, column, numRows, numColumns),
+  };
+}
+
+function createAdmissionRuntime(workbook, options = {}) {
+  const sentMessages = [];
+  const statusAtSend = [];
+  const lockActivity = {
+    waitArguments: [],
+    releases: 0,
+  };
+  let flushes = 0;
+
+  const runtimeApi = loadAdmissionEmailApi({
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => workbook,
+      flush: () => { flushes++; },
+    },
+    MailApp: {
+      sendEmail: (message) => {
+        if (options.statusCell) statusAtSend.push(options.statusCell());
+        if (options.mailError) throw options.mailError;
+        sentMessages.push({ ...message });
+      },
+    },
+    LockService: {
+      getDocumentLock: () => ({
+        waitLock: (milliseconds) => lockActivity.waitArguments.push(milliseconds),
+        releaseLock: () => { lockActivity.releases++; },
+      }),
+    },
+    Session: {
+      getScriptTimeZone: () => 'Africa/Lagos',
+    },
+    Utilities: {
+      formatDate: () => '2026-08-04 11:00:00',
+    },
+    Logger: {
+      log() {},
+    },
+  });
+
+  return {
+    api: runtimeApi,
+    sentMessages,
+    statusAtSend,
+    lockActivity,
+    getFlushes: () => flushes,
+  };
+}
+
+test('either eligibility dropdown edit evaluates the complete row and unrelated edits do nothing', () => {
+  const application = new FakeSheet('Application sheet', [
+    applicationHeaders,
+    applicationRow({ email: 'assessment@example.com' }),
+    applicationRow({ email: 'admission@example.com' }),
+  ]);
+  const unrelated = new FakeSheet('Attendance List', [['Email'], ['student@example.com']]);
+  const workbook = new FakeWorkbook([application, unrelated]);
+  const runtime = createAdmissionRuntime(workbook);
+
+  const assessmentResult = runtime.api.admissionEmailHandleEdit_(
+    editEvent(workbook, application, 2, 4)
+  );
+  const admissionResult = runtime.api.admissionEmailHandleEdit_(
+    editEvent(workbook, application, 3, 5)
+  );
+
+  assert.deepEqual({ ...assessmentResult }, { sent: 1, failed: 0, skipped: 0 });
+  assert.deepEqual({ ...admissionResult }, { sent: 1, failed: 0, skipped: 0 });
+  assert.equal(runtime.sentMessages.length, 2);
+  assert.equal(runtime.api.admissionEmailHandleEdit_(editEvent(workbook, application, 2, 1)), null);
+  assert.equal(runtime.api.admissionEmailHandleEdit_(editEvent(workbook, application, 2, 6)), null);
+  assert.equal(runtime.api.admissionEmailHandleEdit_(editEvent(workbook, application, 2, 7)), null);
+  assert.equal(runtime.api.admissionEmailHandleEdit_(editEvent(workbook, application, 1, 4)), null);
+  assert.equal(runtime.api.admissionEmailHandleEdit_(editEvent(workbook, unrelated, 2, 1)), null);
+  assert.equal(runtime.sentMessages.length, 2);
+});
+
+test('a multi-row status paste sends only the eligible row', () => {
+  const application = new FakeSheet('Application sheet', [
+    applicationHeaders,
+    applicationRow({ email: 'eligible@example.com' }),
+    applicationRow({ email: 'paid@example.com', payment: 'Paid' }),
+    applicationRow({ email: 'Not An Email' }),
+    applicationRow({ email: 'sent@example.com', admissionEmailStatus: 'SENT on earlier date' }),
+  ]);
+  const workbook = new FakeWorkbook([application]);
+  const runtime = createAdmissionRuntime(workbook);
+
+  const result = runtime.api.admissionEmailHandleEdit_(
+    editEvent(workbook, application, 2, 4, 4, 2)
+  );
+
+  assert.deepEqual({ ...result }, { sent: 1, failed: 0, skipped: 3 });
+  assert.equal(runtime.sentMessages.length, 1);
+  assert.equal(runtime.sentMessages[0].to, 'eligible@example.com');
+  assert.equal(application.readCell_(3, 10), '');
+  assert.equal(application.readCell_(4, 10), '');
+  assert.equal(application.readCell_(5, 10), 'SENT on earlier date');
+});
+
+test('SENDING is persisted before MailApp and success becomes SENT without a duplicate', () => {
+  const application = new FakeSheet('Application sheet', [
+    applicationHeaders,
+    applicationRow(),
+  ]);
+  const workbook = new FakeWorkbook([application]);
+  const runtime = createAdmissionRuntime(workbook, {
+    statusCell: () => application.readCell_(2, 10),
+  });
+  const event = editEvent(workbook, application, 2, 5);
+
+  const first = runtime.api.admissionEmailHandleEdit_(event);
+  const second = runtime.api.admissionEmailHandleEdit_(event);
+
+  assert.deepEqual({ ...first }, { sent: 1, failed: 0, skipped: 0 });
+  assert.deepEqual({ ...second }, { sent: 0, failed: 0, skipped: 1 });
+  assert.deepEqual(runtime.statusAtSend, ['SENDING on 2026-08-04 11:00:00']);
+  assert.equal(runtime.getFlushes(), 1);
+  assert.match(application.readCell_(2, 10), /^SENT on 2026-08-04 11:00:00$/);
+  assert.equal(runtime.sentMessages.length, 1);
+  assert.equal(runtime.sentMessages[0].to, 'student@example.com');
+  assert.equal(
+    runtime.sentMessages[0].subject,
+    'Admission to EduBridge Academy Data School'
+  );
+  assert.match(runtime.sentMessages[0].body, /^Dear Aspiring Data Professional,/);
+  assert.match(runtime.sentMessages[0].htmlBody, /<h3>3\. Payment details<\/h3>/);
+});
+
+test('MailApp failure records FAILED, releases the lock, and blocks automatic retry', () => {
+  const application = new FakeSheet('Application sheet', [
+    applicationHeaders,
+    applicationRow(),
+  ]);
+  const workbook = new FakeWorkbook([application]);
+  const runtime = createAdmissionRuntime(workbook, {
+    mailError: new Error('Daily email quota exceeded'),
+  });
+  const event = editEvent(workbook, application, 2, 4);
+
+  const first = runtime.api.admissionEmailHandleEdit_(event);
+  const second = runtime.api.admissionEmailHandleEdit_(event);
+
+  assert.deepEqual({ ...first }, { sent: 0, failed: 1, skipped: 0 });
+  assert.deepEqual({ ...second }, { sent: 0, failed: 0, skipped: 1 });
+  assert.match(
+    application.readCell_(2, 10),
+    /^FAILED on 2026-08-04 11:00:00: Daily email quota exceeded$/
+  );
+  assert.deepEqual(runtime.lockActivity.waitArguments, [30000, 30000]);
+  assert.equal(runtime.lockActivity.releases, 2);
 });

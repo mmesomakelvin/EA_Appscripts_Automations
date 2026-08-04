@@ -280,3 +280,90 @@ function setupAutomaticAdmissionEmails() {
     triggersInstalled,
   };
 }
+
+function admissionEmailRangeIntersectsColumns_(range, columnNumbers) {
+  const firstColumn = range.getColumn();
+  const lastColumn = firstColumn + range.getNumColumns() - 1;
+  return columnNumbers.some(
+    (columnNumber) => columnNumber >= firstColumn && columnNumber <= lastColumn
+  );
+}
+
+function admissionEmailRunWithDocumentLock_(callback) {
+  const lock = LockService.getDocumentLock();
+  lock.waitLock(30000);
+  try {
+    return callback();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function admissionEmailProcessRow_(sheet, rowNumber, columns) {
+  const lastColumn = sheet.getLastColumn();
+  const row = sheet.getRange(rowNumber, 1, 1, lastColumn).getValues()[0];
+  if (!admissionEmailIsEligibleRow_(row, columns)) return 'skipped';
+
+  const statusCell = sheet.getRange(rowNumber, columns.admissionEmailStatus + 1);
+  statusCell.setValue(`SENDING on ${admissionEmailFormatTimestamp_(new Date())}`);
+  SpreadsheetApp.flush();
+
+  try {
+    const content = admissionEmailBuildContent_();
+    MailApp.sendEmail({
+      to: String(row[columns.email] || '').trim(),
+      subject: content.subject,
+      body: content.body,
+      htmlBody: content.htmlBody,
+    });
+    statusCell.setValue(`SENT on ${admissionEmailFormatTimestamp_(new Date())}`);
+    return 'sent';
+  } catch (error) {
+    const message = admissionEmailErrorMessage_(error);
+    statusCell.setValue(
+      `FAILED on ${admissionEmailFormatTimestamp_(new Date())}: ${message}`
+    );
+    Logger.log(`Admission email failed for row ${rowNumber}: ${message}`);
+    return 'failed';
+  }
+}
+
+function admissionEmailHandleEdit_(e) {
+  if (!e || !e.range) return null;
+
+  const range = e.range;
+  const sheet = range.getSheet();
+  if (sheet.getName() !== ADMISSION_EMAIL_SHEET_NAME) return null;
+
+  const firstRow = range.getRow();
+  const lastRow = firstRow + range.getNumRows() - 1;
+  if (lastRow < 2) return null;
+
+  const lastColumn = sheet.getLastColumn();
+  if (lastColumn < 1) return null;
+  const headers = sheet.getRange(1, 1, 1, lastColumn).getValues()[0];
+  const columns = admissionEmailResolveColumns_(headers, true);
+  const eligibilityColumns = [
+    columns.assessmentStatus + 1,
+    columns.admissionStatus + 1,
+  ];
+  if (!admissionEmailRangeIntersectsColumns_(range, eligibilityColumns)) return null;
+
+  const rowNumbers = [];
+  for (let rowNumber = Math.max(firstRow, 2); rowNumber <= lastRow; rowNumber++) {
+    rowNumbers.push(rowNumber);
+  }
+
+  return admissionEmailRunWithDocumentLock_(() => {
+    const summary = { sent: 0, failed: 0, skipped: 0 };
+    rowNumbers.forEach((rowNumber) => {
+      const result = admissionEmailProcessRow_(sheet, rowNumber, columns);
+      summary[result]++;
+    });
+    return summary;
+  });
+}
+
+function admissionEmailOnEdit(e) {
+  return admissionEmailHandleEdit_(e);
+}

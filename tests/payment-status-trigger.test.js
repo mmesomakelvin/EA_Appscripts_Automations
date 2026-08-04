@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { loadAppsScript } = require('./apps-script-loader');
+const { loadAppsScript, loadAppsScripts } = require('./apps-script-loader');
 const { FakeSheet, FakeWorkbook } = require('./fake-spreadsheet');
 
 class FakeMenu {
@@ -386,4 +386,24 @@ test('Automations menu exposes the existing-payment sync control', () => {
   assert.deepEqual(payments.items, [
     { label: 'Sync Existing Payments', functionName: 'syncExistingPayments' },
   ]);
+});
+
+test('payment and admissions automations keep separate edit entry points', () => {
+  const admissionEmailPath = path.join(
+    __dirname,
+    '..',
+    'Source',
+    '8 - Admissions Email Automation.js'
+  );
+  const { exports: combined } = loadAppsScripts(
+    [sourcePath, admissionEmailPath],
+    `({
+      onEdit: typeof onEdit === 'undefined' ? undefined : onEdit,
+      admissionEmailOnEdit: typeof admissionEmailOnEdit === 'undefined' ? undefined : admissionEmailOnEdit,
+    })`
+  );
+
+  assert.equal(typeof combined.onEdit, 'function');
+  assert.equal(typeof combined.admissionEmailOnEdit, 'function');
+  assert.notEqual(combined.onEdit, combined.admissionEmailOnEdit);
 });
