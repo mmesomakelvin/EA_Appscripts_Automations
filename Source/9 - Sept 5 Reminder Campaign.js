@@ -1,0 +1,280 @@
+const SEPT5_CAMPAIGN_CONFIG = Object.freeze({
+  id: 'sept-5-2026',
+  applicationSheet: 'Application sheet',
+  logSheet: 'Sept 5 Campaign Log',
+  previewSheet: 'Sept 5 Campaign Preview',
+  availabilityHeader: 'Sept 5 Availability',
+  statusHeader: 'Sept 5 Reminder Status',
+  timeZone: 'Africa/Lagos',
+  finalSendIso: '2026-09-05T08:00:00.000Z',
+  quotaReserve: 10,
+  initialInstallment: '₦87,500',
+  fullFee: '₦175,000',
+  bankName: 'Zenith Bank',
+  accountNumber: '1310251311',
+  accountName: 'EduBridge Academy International Limited',
+  contactPhone: '09034569802',
+});
+
+const SEPT5_SHARED_AVAILABILITY_AND_PAYMENT_BLOCK = `Please reply to this email with one of these responses:
+
+YES — I am available for the September 5 cohort.
+NO — I will not be attending this cohort.
+
+You can pay the {{initialInstallment}} initial installment or the full program fee of {{fullFee}}.
+
+Make payment using the account details below to secure your spot, and send us a copy of the receipt once payment is made.
+
+Bank: {{bankName}}
+Account Number: {{accountNumber}}
+Account Name: {{accountName}}
+
+If you need clarification, call {{contactPhone}}.
+
+Kind regards,
+EduBridge Academy Admissions Team`;
+
+const SEPT5_CAMPAIGN_TEMPLATES = Object.freeze([
+  Object.freeze({
+    number: 1,
+    subject: 'Are you joining us on September 5?',
+    body: `Hi {{First Name}},
+
+Congratulations again on your admission to the EduBridge Academy Data School.
+
+The next cohort begins on Saturday, September 5, 2026, and we are now confirming the students who will be joining us. You have already taken the important first step by applying and earning admission. The next step is to confirm your availability and secure your place.
+
+This is a practical, weekends-only hybrid program designed to help you build job-relevant data analysis skills while keeping your weekday commitments.
+
+Please do not leave your decision until the last minute. Let us know whether to expect you in the September 5 cohort.
+
+${SEPT5_SHARED_AVAILABILITY_AND_PAYMENT_BLOCK}`,
+  }),
+  Object.freeze({
+    number: 2,
+    subject: 'Your data career can begin this September',
+    body: `Hi {{First Name}},
+
+Many people want a career change, but progress begins when learning becomes structured, practical, and accountable.
+
+The EduBridge Academy Data School is designed to move you beyond watching disconnected tutorials. Over 10 weekends, you will learn through guided instruction, hands-on exercises, assignments, and practical business scenarios.
+
+You will develop the ability to work with data, find useful patterns, build reports, and communicate insights that support better decisions. These are skills used across finance, operations, sales, marketing, healthcare, technology, and many other industries.
+
+September 5 can become the date you stopped postponing your data journey and started building it properly.
+
+${SEPT5_SHARED_AVAILABILITY_AND_PAYMENT_BLOCK}`,
+  }),
+  Object.freeze({
+    number: 3,
+    subject: 'Turn Excel into a powerful career skill',
+    body: `Hi {{First Name}},
+
+Excel is used in countless workplaces, but there is a major difference between entering data and using Excel to solve real business problems.
+
+In the Data School, you will strengthen your ability to organize information, clean messy data, apply formulas, summarize performance, identify trends, and present findings clearly. You will learn to approach spreadsheets with the mindset of an analyst—not simply as tables of numbers.
+
+Strong Excel skills can help you work faster, answer business questions with evidence, and become more valuable in almost any professional role.
+
+The September 5 cohort is an opportunity to develop these skills through structured practice instead of trial and error.
+
+${SEPT5_SHARED_AVAILABILITY_AND_PAYMENT_BLOCK}`,
+  }),
+  Object.freeze({
+    number: 4,
+    subject: 'Learn the language behind business data',
+    body: `Hi {{First Name}},
+
+Businesses store enormous amounts of information in databases. SQL is the skill that allows analysts to ask those databases the right questions and retrieve useful answers.
+
+During the program, you will learn how to work with SQL Server Management Studio, write queries, filter and combine data, calculate business measures, and explore the information behind reports and decisions.
+
+SQL is more than another tool to list on your CV. It helps you become someone who can independently find the data needed to investigate a problem.
+
+If building practical, employer-relevant skills matters to you, confirm your September 5 availability and secure your place.
+
+${SEPT5_SHARED_AVAILABILITY_AND_PAYMENT_BLOCK}`,
+  }),
+  Object.freeze({
+    number: 5,
+    subject: 'Build dashboards that decision-makers understand',
+    body: `Hi {{First Name}},
+
+Good analysis is valuable, but its impact depends on whether other people can understand and act on it.
+
+Power BI helps analysts transform data into interactive dashboards, performance summaries, and visual stories. In the EduBridge Academy Data School, you will learn how to prepare data, build meaningful visualizations, track important measures, and communicate what the numbers are saying.
+
+The goal is not to create colourful charts for their own sake. It is to help decision-makers see what is happening, understand why it matters, and know what action to take.
+
+This combination of technical analysis and clear storytelling is a major part of becoming an effective data professional.
+
+${SEPT5_SHARED_AVAILABILITY_AND_PAYMENT_BLOCK}`,
+  }),
+  Object.freeze({
+    number: 6,
+    subject: 'Technical skills are only half the story',
+    body: `Hi {{First Name}},
+
+Knowing how to calculate an answer is important. Knowing how to explain that answer clearly is what makes people trust and use your work.
+
+That is why the Data School includes business communication alongside Excel, SQL, and Power BI. You will practise presenting findings, structuring recommendations, and translating technical work into language that colleagues and decision-makers can understand.
+
+The weekends-only hybrid format gives you structure, direct guidance, classroom interaction, and continued learning support without requiring you to abandon your weekday responsibilities.
+
+If you are serious about becoming a well-rounded data professional—not only a software user—the September 5 cohort was designed with that goal in mind.
+
+${SEPT5_SHARED_AVAILABILITY_AND_PAYMENT_BLOCK}`,
+  }),
+  Object.freeze({
+    number: 7,
+    subject: 'The September 5 class is filling up',
+    body: `Hi {{First Name}},
+
+Enrollment for the September 5 Data School cohort is progressing, and the class is filling up.
+
+You have already earned admission, but admission alone does not complete enrollment. Your place is secured when you confirm your availability and make your payment.
+
+Waiting until every doubt disappears often means missing the right opportunity. You do not need to know everything before you begin—the purpose of the program is to give you the structure, practical tools, and expert guidance needed to grow.
+
+If this cohort fits your goals, act while enrollment is still open. Confirm that you are attending and secure your place with the initial installment or full payment.
+
+${SEPT5_SHARED_AVAILABILITY_AND_PAYMENT_BLOCK}`,
+  }),
+  Object.freeze({
+    number: 8,
+    subject: 'Don’t postpone the opportunity you applied for',
+    body: `Hi {{First Name}},
+
+You applied to the EduBridge Academy Data School because something about a future in data appealed to you. You completed the assessment and earned admission. The remaining decision is whether you will take the next step.
+
+The September 5 cohort will give you a structured path through Excel, SQL, Power BI, analytical thinking, and business communication. It will also give you deadlines, practice, feedback, and a community—things that are difficult to reproduce when learning alone.
+
+There will always be reasons to wait. Progress usually begins when you choose a date, make a commitment, and start.
+
+If you intend to join this cohort, confirm now and complete the payment needed to secure your place.
+
+${SEPT5_SHARED_AVAILABILITY_AND_PAYMENT_BLOCK}`,
+  }),
+  Object.freeze({
+    number: 9,
+    subject: 'We start today—and you can still join us',
+    body: `Hi {{First Name}},
+
+The EduBridge Academy Data School September cohort starts today.
+
+If you have been interested but have not completed your enrollment, you can still contact us immediately about joining the program. Today’s physical class begins at 10:00 a.m. at the University of Lagos Staff School, Yaba.
+
+The program runs for 10 weekends and covers practical Excel, SQL, Power BI, analytical thinking, and business communication. This is your final campaign reminder for the September 5 cohort.
+
+Reply YES now if you want to join, or call {{contactPhone}} immediately so the admissions team can guide you.
+
+You can pay the {{initialInstallment}} initial installment or the full program fee of {{fullFee}}.
+
+Make payment using the account details below to secure your spot, and send us a copy of the receipt once payment is made.
+
+Bank: {{bankName}}
+Account Number: {{accountNumber}}
+Account Name: {{accountName}}
+
+If you will not attend this cohort, reply NO and we will stop further campaign messages.
+
+Kind regards,
+EduBridge Academy Admissions Team`,
+  }),
+]);
+
+function sept5CampaignNormalize_(value) {
+  return String(value == null ? '' : value).trim().toLowerCase();
+}
+
+function sept5CampaignEscapeHtml_(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function sept5CampaignTemplateValues_(firstName) {
+  const safeFirstName = String(firstName == null ? '' : firstName).trim() || 'Aspiring Data Professional';
+  return Object.assign({ 'First Name': safeFirstName }, SEPT5_CAMPAIGN_CONFIG);
+}
+
+function sept5CampaignInterpolate_(template, values) {
+  return template.replace(/\{\{([^}]+)\}\}/g, (match, key) => {
+    return Object.prototype.hasOwnProperty.call(values, key) ? values[key] : match;
+  });
+}
+
+function sept5CampaignPlainTextToHtml_(body) {
+  return sept5CampaignEscapeHtml_(body)
+    .split(/\n\n+/)
+    .map((paragraph) => `<p>${paragraph.replace(/\n/g, '<br>')}</p>`)
+    .join('\n');
+}
+
+function sept5CampaignBuildTemplates_() {
+  return SEPT5_CAMPAIGN_TEMPLATES;
+}
+
+function sept5CampaignRenderTemplate_(messageNumber, firstName) {
+  const template = SEPT5_CAMPAIGN_TEMPLATES.find((item) => item.number === Number(messageNumber));
+  if (!template) {
+    throw new Error(`Unknown Sept 5 campaign email number: ${messageNumber}`);
+  }
+
+  const values = sept5CampaignTemplateValues_(firstName);
+  const body = sept5CampaignInterpolate_(template.body, values);
+  return {
+    subject: template.subject,
+    body,
+    htmlBody: sept5CampaignPlainTextToHtml_(body),
+  };
+}
+
+function sept5CampaignFormatTimestamp_(date) {
+  return Utilities.formatDate(date, SEPT5_CAMPAIGN_CONFIG.timeZone, 'yyyy-MM-dd HH:mm:ss');
+}
+
+function sept5CampaignParseLocalDate_(value) {
+  return Utilities.parseDate(value, SEPT5_CAMPAIGN_CONFIG.timeZone, 'yyyy-MM-dd HH:mm:ss');
+}
+
+function sept5CampaignBuildSchedule_(activationDate) {
+  if (!activationDate || typeof activationDate.getTime !== 'function' || Number.isNaN(activationDate.getTime())) {
+    throw new Error('Sept 5 campaign activation date must be a valid Date.');
+  }
+
+  const activationLocal = sept5CampaignFormatTimestamp_(activationDate);
+  const activationDatePart = activationLocal.slice(0, 10);
+  const [year, month, day] = activationDatePart.split('-').map(Number);
+  const finalDueAt = new Date(SEPT5_CAMPAIGN_CONFIG.finalSendIso);
+  const schedule = [{ number: 1, dueAt: activationDate, isFinal: false }];
+
+  for (let number = 2; number <= 8; number += 1) {
+    const localDay = new Date(Date.UTC(year, month - 1, day + (number - 1) * 3));
+    const datePart = localDay.toISOString().slice(0, 10);
+    const hour = number % 2 === 0 ? '12' : '09';
+    const dueAt = sept5CampaignParseLocalDate_(`${datePart} ${hour}:00:00`);
+    if (dueAt.getTime() < finalDueAt.getTime()) {
+      schedule.push({ number, dueAt, isFinal: false });
+    }
+  }
+
+  schedule.push({ number: 9, dueAt: finalDueAt, isFinal: true });
+  return schedule;
+}
+
+function sept5CampaignDeserializeSchedule_(storedSchedule) {
+  if (!Array.isArray(storedSchedule)) {
+    throw new Error('Sept 5 campaign schedule must be an array.');
+  }
+  return storedSchedule.map((item) => {
+    const dueAt = new Date(item.dueIso);
+    if (Number.isNaN(dueAt.getTime())) {
+      throw new Error(`Invalid Sept 5 campaign schedule date: ${item.dueIso}`);
+    }
+    return { number: item.number, dueAt, isFinal: Boolean(item.isFinal) };
+  });
+}
