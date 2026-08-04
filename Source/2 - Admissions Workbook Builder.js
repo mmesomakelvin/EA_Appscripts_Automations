@@ -49,7 +49,7 @@ function onOpen() {
   const sept5CampaignMenu = ui.createMenu('Sept 5 Reminder Campaign')
     .addItem('Preview All 9 Campaign Emails', 'previewSept5CampaignEmails')
     .addItem('Send TEST 9-Email Campaign', 'sendTestSept5CampaignEmails')
-    .addItem('Set Up Sept 5 Campaign — No Emails', 'setupSept5Campaign')
+    .addItem('Set Up Sept 5 Campaign \u2014 No Emails', 'setupSept5Campaign')
     .addItem('Activate LIVE Sept 5 Campaign', 'activateLiveSept5Campaign')
     .addItem('Pause Sept 5 Campaign', 'pauseSept5Campaign')
     .addItem('Run Due Reminders Now', 'runDueSept5CampaignEmails');

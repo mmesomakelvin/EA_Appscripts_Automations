@@ -411,10 +411,12 @@ test('Automations menu exposes the separate Sept 5 Reminder Campaign controls in
   const campaign = automations.subMenus.find(
     (menu) => menu.title === 'Sept 5 Reminder Campaign'
   );
+  const expectedSetupLabel = 'Set Up Sept 5 Campaign \u2014 No Emails';
+  assert.equal(campaign.items[2].label, expectedSetupLabel);
   assert.deepEqual(campaign.items.map((item) => [item.label, item.functionName]), [
     ['Preview All 9 Campaign Emails', 'previewSept5CampaignEmails'],
     ['Send TEST 9-Email Campaign', 'sendTestSept5CampaignEmails'],
-    ['Set Up Sept 5 Campaign — No Emails', 'setupSept5Campaign'],
+    [expectedSetupLabel, 'setupSept5Campaign'],
     ['Activate LIVE Sept 5 Campaign', 'activateLiveSept5Campaign'],
     ['Pause Sept 5 Campaign', 'pauseSept5Campaign'],
     ['Run Due Reminders Now', 'runDueSept5CampaignEmails'],
