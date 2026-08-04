@@ -315,3 +315,18 @@ test('availability edit ignores header, unrelated column, unrelated sheet, and m
   assert.equal(runtime.application.readCell_(2, 8), 'keep-me');
   assert.equal(runtime.mailCalls.length, 0);
 });
+
+test('availability edit that renames a required header returns null before resolving headers', () => {
+  const runtime = createEditRuntime([
+    validApplicationRow({ availability: 'Confirmed', reminder: 'keep-me' }),
+  ]);
+  runtime.application.writeCell_(1, 1, 'Renamed Email');
+
+  const result = runtime.operators.sept5CampaignEditTrigger({
+    range: runtime.application.getRange(1, 1),
+  });
+
+  assert.equal(result, null);
+  assert.equal(runtime.application.readCell_(2, 8), 'keep-me');
+  assert.equal(runtime.mailCalls.length, 0);
+});

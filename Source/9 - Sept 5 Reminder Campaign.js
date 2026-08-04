@@ -7,6 +7,7 @@ const SEPT5_CAMPAIGN_CONFIG = Object.freeze({
   statusHeader: 'Sept 5 Reminder Status',
   timeZone: 'Africa/Lagos',
   finalSendIso: '2026-09-05T08:00:00.000Z',
+  programStartIso: '2026-09-05T09:00:00.000Z',
   finalCutoffIso: '2026-09-05T23:00:00.000Z',
   quotaReserve: 10,
   initialInstallment: '₦87,500',
@@ -582,8 +583,8 @@ function sept5CampaignFindDueItem_(schedule, now) {
   }
   if (!Array.isArray(schedule) || schedule.length === 0) return null;
 
-  const finalCutoffAt = new Date(SEPT5_CAMPAIGN_CONFIG.finalCutoffIso);
-  if (now.getTime() >= finalCutoffAt.getTime()) return null;
+  const programStartAt = new Date(SEPT5_CAMPAIGN_CONFIG.programStartIso);
+  if (now.getTime() >= programStartAt.getTime()) return null;
 
   const ordered = schedule.slice().sort((left, right) => {
     return left.dueAt.getTime() - right.dueAt.getTime();
@@ -625,6 +626,14 @@ function sept5CampaignSendOne_(applicationSheet, logSheet, rowNumber, columns, r
 
   const firstName = name.split(/\s+/)[0] || 'Aspiring Data Professional';
   const rendered = sept5CampaignRenderTemplate_(dueItem.number, firstName);
+  if (new Date().getTime() >= new Date(SEPT5_CAMPAIGN_CONFIG.programStartIso).getTime()) {
+    return {
+      result: 'CLOSED',
+      logRow,
+      uniqueKey,
+      error: 'Campaign closed because the program has started.',
+    };
+  }
   try {
     MailApp.sendEmail({
       to: email,
@@ -725,6 +734,10 @@ function sept5CampaignRunDue_(workbook, state, now) {
     if (result.result === 'SENT') summary.sent += 1;
     if (result.result === 'FAILED') summary.failed += 1;
     if (result.result === 'SKIPPED') summary.skipped += 1;
+    if (result.result === 'CLOSED') {
+      summary.skipped += 1;
+      break;
+    }
     logIndex = sept5CampaignReadLogIndex_(logSheet);
   }
   return summary;
@@ -769,11 +782,12 @@ function sept5CampaignSerializeSchedule_(schedule) {
 
 function activateLiveSept5Campaign() {
   const ui = SpreadsheetApp.getUi();
-  const finalCutoffAt = new Date(SEPT5_CAMPAIGN_CONFIG.finalCutoffIso);
-  if (new Date().getTime() >= finalCutoffAt.getTime()) {
+  const programStartAt = new Date(SEPT5_CAMPAIGN_CONFIG.programStartIso);
+  const confirmationAt = new Date();
+  if (confirmationAt.getTime() >= programStartAt.getTime()) {
     ui.alert(
       'Activate LIVE Sept 5 Campaign',
-      'The Sept 5 campaign cannot be activated after September 5, 2026. No state was changed.',
+      'Campaign closed because the program has started.',
       ui.ButtonSet.YES_NO
     );
     return null;
@@ -789,11 +803,19 @@ function activateLiveSept5Campaign() {
   ).getValues()[0];
   const columns = sept5CampaignResolveColumns_(headers);
   const eligible = sept5CampaignCountEligible_(applicationSheet, columns);
-  const emailOneSubject = sept5CampaignRenderTemplate_(1, '').subject;
+  const storedForConfirmation = sept5CampaignReadState_();
+  const confirmationSchedule = storedForConfirmation.activationIso
+    ? sept5CampaignDeserializeSchedule_(storedForConfirmation.schedule)
+    : sept5CampaignBuildSchedule_(confirmationAt);
+  const dueForConfirmation = sept5CampaignFindDueItem_(confirmationSchedule, confirmationAt);
+  if (!dueForConfirmation) {
+    throw new Error('No Sept 5 campaign email is currently due.');
+  }
+  const dueSubject = sept5CampaignRenderTemplate_(dueForConfirmation.number, '').subject;
   const response = ui.alert(
     'Activate LIVE Sept 5 Campaign',
     `${eligible} current eligible rows are currently in scope for LIVE campaign delivery.\n\n` +
-      `Email 1 subject: ${emailOneSubject}\n\n` +
+      `Email ${dueForConfirmation.number} subject: ${dueSubject}\n\n` +
       'The shared scheduler will send only the current due message. Continue?',
     ui.ButtonSet.YES_NO
   );
@@ -801,19 +823,26 @@ function activateLiveSept5Campaign() {
 
   const outcome = sept5CampaignRunWithDocumentLock_(() => {
     const confirmedAt = new Date();
-    if (confirmedAt.getTime() >= finalCutoffAt.getTime()) {
+    if (confirmedAt.getTime() >= programStartAt.getTime()) {
       return { lateActivationRejected: true };
     }
     const stored = sept5CampaignReadState_();
     const firstActivation = !stored.activationIso;
+    const nextSchedule = firstActivation
+      ? sept5CampaignSerializeSchedule_(sept5CampaignBuildSchedule_(confirmedAt))
+      : stored.schedule;
+    const actualDue = sept5CampaignFindDueItem_(
+      sept5CampaignDeserializeSchedule_(nextSchedule), confirmedAt
+    );
+    if (!actualDue || actualDue.number !== dueForConfirmation.number) {
+      return { dueMessageChanged: true, messageNumber: actualDue ? actualDue.number : null };
+    }
     const state = Object.assign({}, stored, {
       campaignId: SEPT5_CAMPAIGN_CONFIG.id,
       workbookId: workbook.getId(),
       active: true,
       activationIso: firstActivation ? confirmedAt.toISOString() : stored.activationIso,
-      schedule: firstActivation
-        ? sept5CampaignSerializeSchedule_(sept5CampaignBuildSchedule_(confirmedAt))
-        : stored.schedule,
+      schedule: nextSchedule,
     });
     sept5CampaignWriteState_(state);
     return sept5CampaignRunDue_(workbook, state, confirmedAt);
@@ -821,7 +850,19 @@ function activateLiveSept5Campaign() {
   if (outcome && outcome.lateActivationRejected) {
     ui.alert(
       'Activate LIVE Sept 5 Campaign',
-      'The Sept 5 campaign cannot be activated after September 5, 2026. No state was changed.',
+      'Campaign closed because the program has started.',
+      ui.ButtonSet.YES_NO
+    );
+    return null;
+  }
+  if (outcome && outcome.dueMessageChanged) {
+    const changedTo = outcome.messageNumber == null
+      ? 'no currently due email'
+      : `Email ${outcome.messageNumber}`;
+    ui.alert(
+      'Activate LIVE Sept 5 Campaign',
+      `The due email changed to ${changedTo} while confirmation was open. ` +
+        'No state was changed and no email was sent. Run Activate LIVE Sept 5 Campaign again to review it.',
       ui.ButtonSet.YES_NO
     );
     return null;
@@ -892,6 +933,9 @@ function sept5CampaignEditTrigger(event) {
   const range = event.range;
   const sheet = range.getSheet();
   if (!sheet || sheet.getName() !== SEPT5_CAMPAIGN_CONFIG.applicationSheet) return null;
+  const firstRow = Math.max(range.getRow(), 2);
+  const lastRow = range.getRow() + range.getNumRows() - 1;
+  if (firstRow > lastRow) return null;
 
   const headers = sheet.getRange(
     1, 1, 1, Math.max(sheet.getLastColumn(), 1)
@@ -902,9 +946,6 @@ function sept5CampaignEditTrigger(event) {
   const watchedColumns = [columns.payment + 1, columns.availability + 1];
   if (!watchedColumns.some((column) => column >= firstColumn && column <= lastColumn)) return null;
 
-  const firstRow = Math.max(range.getRow(), 2);
-  const lastRow = range.getRow() + range.getNumRows() - 1;
-  if (firstRow > lastRow) return null;
   let updated = 0;
   for (let rowNumber = firstRow; rowNumber <= lastRow; rowNumber += 1) {
     const row = sheet.getRange(rowNumber, 1, 1, sheet.getLastColumn()).getValues()[0];

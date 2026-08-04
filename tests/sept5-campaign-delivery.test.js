@@ -209,9 +209,12 @@ test('due selection returns only the current window and stops after September 5'
     { number: 3, dueAt: '2026-08-10T08:00:00.000Z', isFinal: false }
   );
   assert.deepEqual(
-    plain(runtime.api.sept5CampaignFindDueItem_(schedule, new Date('2026-09-05T12:00:00Z'))),
+    plain(runtime.api.sept5CampaignFindDueItem_(schedule, new Date('2026-09-05T08:30:00Z'))),
     { number: 9, dueAt: '2026-09-05T08:00:00.000Z', isFinal: true }
   );
+  assert.equal(runtime.api.sept5CampaignFindDueItem_(
+    schedule, new Date('2026-09-05T09:00:00Z')
+  ), null);
   assert.equal(runtime.api.sept5CampaignFindDueItem_(schedule, new Date('2026-09-06T00:00:00Z')), null);
 });
 
@@ -223,7 +226,7 @@ test('a newly eligible late admission receives only final Email 9 and becomes CO
   const summary = runtime.api.sept5CampaignRunDue_(
     runtime.workbook,
     activeState(),
-    new Date('2026-09-05T12:00:00.000Z')
+    new Date('2026-09-05T08:30:00.000Z')
   );
   const log = runtime.workbook.getSheetByName('Sept 5 Campaign Log');
 
@@ -234,7 +237,7 @@ test('a newly eligible late admission receives only final Email 9 and becomes CO
   assert.equal(log.readCell_(2, 1), 'late@example.com|sept-5-2026|9');
   assert.equal(log.readCell_(2, 4), 9);
   assert.equal(runtime.application.readCell_(2, 8),
-    'COMPLETED — Email 9 of 9 sent on 2026-09-05 12:00:00');
+    'COMPLETED — Email 9 of 9 sent on 2026-09-05 08:30:00');
 });
 
 test('successful batches reserve ten recipients, persist SENDING first, and never duplicate', () => {
@@ -550,16 +553,67 @@ test('activate stores the exact global schedule, sends Email 1 once, and does no
   assert.deepEqual(runtime.lockActivity, { waits: [30000, 30000], releases: 2 });
 });
 
-test('activate rejects dates after September 5 without changing state or sending', () => {
-  const afterCampaign = new Date('2026-09-06T00:00:00.000Z');
+test('activate before 9 a.m. Lagos on September 5 confirms and sends Email 1', () => {
+  const activationAt = new Date('2026-09-05T07:59:59.000Z');
   class FixedDate extends Date {
     constructor(value) {
-      super(value == null ? afterCampaign.getTime() : value);
+      super(value == null ? activationAt.getTime() : value);
+    }
+  }
+  const runtime = createRuntime([
+    applicationRow({ email: 'before-nine@example.com' }),
+  ], { state: inactiveState(), Date: FixedDate, quota: 11 });
+
+  const result = runtime.api.activateLiveSept5Campaign();
+
+  assert.deepEqual(plain(result), {
+    messageNumber: 1, sent: 1, failed: 0, skipped: 0, waitingForQuota: 0,
+  });
+  assert.match(runtime.uiAlerts[0].message,
+    /Email 1 subject: Are you joining us on September 5\?/);
+  assert.deepEqual(runtime.mailCalls.map((message) => message.subject), [
+    'Are you joining us on September 5?',
+  ]);
+});
+
+test('activate from 9 until before 10 a.m. Lagos confirms with Email 9 subject and sends only Email 9', () => {
+  const activationAt = new Date('2026-09-05T08:30:00.000Z');
+  class FixedDate extends Date {
+    constructor(value) {
+      super(value == null ? activationAt.getTime() : value);
+    }
+  }
+  const runtime = createRuntime([
+    applicationRow({ email: 'final-window@example.com' }),
+  ], { state: inactiveState(), Date: FixedDate, quota: 11 });
+
+  const result = runtime.api.activateLiveSept5Campaign();
+  const stored = JSON.parse(runtime.properties.SEPT5_CAMPAIGN_STATE);
+
+  assert.deepEqual(plain(result), {
+    messageNumber: 9, sent: 1, failed: 0, skipped: 0, waitingForQuota: 0,
+  });
+  assert.match(runtime.uiAlerts[0].message,
+    /Email 9 subject: We start today—and you can still join us/);
+  assert.deepEqual(runtime.mailCalls.map((message) => message.subject), [
+    'We start today—and you can still join us',
+  ]);
+  assert.equal(stored.activationIso, '2026-09-05T08:30:00.000Z');
+  assert.deepEqual(stored.schedule, [
+    { number: 9, dueIso: '2026-09-05T08:00:00.000Z', isFinal: true },
+  ]);
+});
+
+test('activate at 10 a.m. Lagos rejects with the closed message and makes no changes', () => {
+  const programStart = new Date('2026-09-05T09:00:00.000Z');
+  class FixedDate extends Date {
+    constructor(value) {
+      super(value == null ? programStart.getTime() : value);
     }
   }
   const originalState = inactiveState();
   const runtime = createRuntime([
-    applicationRow({ email: 'late@example.com' }),
+    applicationRow({ email: 'closed@example.com' }),
   ], { state: originalState, Date: FixedDate, quota: 11 });
 
   const result = runtime.api.activateLiveSept5Campaign();
@@ -567,11 +621,11 @@ test('activate rejects dates after September 5 without changing state or sending
   assert.equal(result, null);
   assert.deepEqual(JSON.parse(runtime.properties.SEPT5_CAMPAIGN_STATE), originalState);
   assert.equal(runtime.mailCalls.length, 0);
-  assert.match(runtime.uiAlerts.at(-1).message, /after September 5, 2026/i);
+  assert.equal(runtime.uiAlerts.at(-1).message, 'Campaign closed because the program has started.');
 });
 
-test('activate confirmation crossing the September 5 cutoff changes no state and sends nothing', () => {
-  let currentNow = new Date('2026-09-05T22:59:00.000Z');
+test('activate confirmation crossing the 10 a.m. program start changes no state and sends nothing', () => {
+  let currentNow = new Date('2026-09-05T08:59:59.000Z');
   const activity = [];
   class MutableDate extends Date {
     constructor(value) {
@@ -587,7 +641,7 @@ test('activate confirmation crossing the September 5 cutoff changes no state and
     quota: 11,
     activity,
     onAlert({ uiAlerts }) {
-      if (uiAlerts.length === 1) currentNow = new Date('2026-09-05T23:01:00.000Z');
+      if (uiAlerts.length === 1) currentNow = new Date('2026-09-05T09:00:00.000Z');
     },
   });
 
@@ -596,8 +650,80 @@ test('activate confirmation crossing the September 5 cutoff changes no state and
   assert.equal(result, null);
   assert.deepEqual(JSON.parse(runtime.properties.SEPT5_CAMPAIGN_STATE), originalState);
   assert.equal(runtime.mailCalls.length, 0);
-  assert.match(runtime.uiAlerts.at(-1).message, /after September 5, 2026/i);
+  assert.equal(runtime.uiAlerts.at(-1).message, 'Campaign closed because the program has started.');
   assert.deepEqual(activity, ['alert', 'wait', 'release', 'alert']);
+});
+
+test('activate confirmation crossing the 9 a.m. due boundary aborts before sending a different email', () => {
+  let currentNow = new Date('2026-09-05T07:59:59.000Z');
+  const activity = [];
+  class MutableDate extends Date {
+    constructor(value) {
+      super(value == null ? currentNow.getTime() : value);
+    }
+  }
+  const originalState = inactiveState();
+  const runtime = createRuntime([
+    applicationRow({ email: 'due-changed@example.com' }),
+  ], {
+    state: originalState,
+    Date: MutableDate,
+    quota: 11,
+    activity,
+    onAlert({ uiAlerts }) {
+      if (uiAlerts.length === 1) currentNow = new Date('2026-09-05T08:00:00.000Z');
+    },
+  });
+
+  const result = runtime.api.activateLiveSept5Campaign();
+
+  assert.equal(result, null);
+  assert.match(runtime.uiAlerts[0].message,
+    /Email 1 subject: Are you joining us on September 5\?/);
+  assert.match(runtime.uiAlerts[1].message,
+    /due email changed to Email 9.*Run Activate LIVE Sept 5 Campaign again/i);
+  assert.deepEqual(JSON.parse(runtime.properties.SEPT5_CAMPAIGN_STATE), originalState);
+  assert.equal(runtime.mailCalls.length, 0);
+  assert.equal(runtime.workbook.getSheetByName('Sept 5 Campaign Log'), null);
+  assert.deepEqual(activity, ['alert', 'wait', 'release', 'alert']);
+});
+
+test('activate delivery batch crossing 10 a.m. stops before the next MailApp call', () => {
+  let currentNow = new Date('2026-09-05T08:59:50.000Z');
+  class MutableDate extends Date {
+    constructor(value) {
+      super(value == null ? currentNow.getTime() : value);
+    }
+  }
+  const runtime = createRuntime([
+    applicationRow({ email: 'first-window@example.com' }),
+    applicationRow({ email: 'blocked-at-start@example.com' }),
+    applicationRow({ email: 'never-reserved@example.com' }),
+  ], {
+    state: activeState(),
+    Date: MutableDate,
+    quota: 13,
+    beforeSend({ mailCalls }) {
+      if (mailCalls.length === 0) currentNow = new Date('2026-09-05T09:00:00.000Z');
+    },
+  });
+
+  const summary = runtime.api.sept5CampaignRunDue_(
+    runtime.workbook,
+    activeState(),
+    new Date('2026-09-05T08:59:50.000Z')
+  );
+  const log = runtime.workbook.getSheetByName('Sept 5 Campaign Log');
+
+  assert.deepEqual(plain(summary), {
+    messageNumber: 9, sent: 1, failed: 0, skipped: 1, waitingForQuota: 0,
+  });
+  assert.deepEqual(runtime.mailCalls.map((message) => message.to), ['first-window@example.com']);
+  assert.equal(log.getLastRow(), 3);
+  assert.equal(log.readCell_(2, 7), 'SENT');
+  assert.equal(log.readCell_(3, 7), 'SENDING');
+  assert.match(runtime.application.readCell_(3, 8), /^SENDING — Email 9 of 9 on /);
+  assert.equal(runtime.application.readCell_(4, 8), '');
 });
 
 test('pause blocks hourly and manual sends while preserving history, then activate resumes only the current due email', () => {
@@ -654,6 +780,6 @@ test('pause blocks hourly and manual sends while preserving history, then activa
   assert.equal(runtime.mailCalls.length, 2);
   assert.equal(runtime.workbook.getSheetByName('Sept 5 Campaign Log').getLastRow(), 3);
   assert.match(runtime.uiAlerts[1].message, /1 current eligible rows/);
-  assert.match(runtime.uiAlerts[1].message, /Email 1 subject: Are you joining us on September 5\?/);
+  assert.match(runtime.uiAlerts[1].message, /Email 3 subject: Turn Excel into a powerful career skill/);
   assert.doesNotMatch(runtime.uiAlerts[1].message, /receive LIVE Email 1 immediately/);
 });
