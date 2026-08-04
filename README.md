@@ -38,6 +38,8 @@ clasp.cmd push
 
 `clasp.cmd status` should show all seven numbered script files plus `appsscript.json`.
 
+If clasp reports `Skipping push` after an intentional verified change, use `clasp.cmd push --force` only after confirming `.clasp.json` contains the intended script ID.
+
 On Windows PowerShell, use `clasp.cmd` because the local script execution policy may block `clasp.ps1`.
 
 ## Admissions Features

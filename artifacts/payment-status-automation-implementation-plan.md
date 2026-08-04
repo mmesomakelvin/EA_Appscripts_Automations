@@ -66,7 +66,7 @@ After every task, report:
 - Produces: `paymentStatusValidateRecord_(record): { eligible, reason }`
 - Consumes: no earlier implementation task.
 
-- [ ] **Step 1: Create the Apps Script VM loader**
+- [x] **Step 1: Create the Apps Script VM loader**
 
 Create `tests/apps-script-loader.js` with a loader that appends an export expression inside the same VM script so top-level Apps Script `const` bindings remain accessible:
 
@@ -86,7 +86,7 @@ function loadAppsScript(filePath, exportExpression, globals = {}) {
 module.exports = { loadAppsScript };
 ```
 
-- [ ] **Step 2: Write failing pure-rule tests**
+- [x] **Step 2: Write failing pure-rule tests**
 
 Create `tests/payment-status-rules.test.js` with these cases:
 
@@ -141,7 +141,7 @@ test('requires Paid status, email, positive amount, and payment information', ()
 });
 ```
 
-- [ ] **Step 3: Run the tests and verify the intended failure**
+- [x] **Step 3: Run the tests and verify the intended failure**
 
 Run:
 
@@ -151,7 +151,7 @@ node --test tests/payment-status-rules.test.js
 
 Expected: FAIL because `Source/7 - Payment Status Automation.js` or the named functions do not exist yet.
 
-- [ ] **Step 4: Implement the minimal pure payment rules**
+- [x] **Step 4: Implement the minimal pure payment rules**
 
 Start `Source/7 - Payment Status Automation.js` with these exact rules:
 
@@ -200,7 +200,7 @@ function paymentStatusValidateRecord_(record) {
 }
 ```
 
-- [ ] **Step 5: Run focused and syntax tests**
+- [x] **Step 5: Run focused and syntax tests**
 
 Run:
 
@@ -211,7 +211,7 @@ node --check "Source/7 - Payment Status Automation.js"
 
 Expected: all rule tests PASS and syntax check exits successfully.
 
-- [ ] **Step 6: Commit and push Phase 1**
+- [x] **Step 6: Commit and push Phase 1**
 
 ```powershell
 git add "Source/7 - Payment Status Automation.js" tests/apps-script-loader.js tests/payment-status-rules.test.js
@@ -239,7 +239,7 @@ User test after deployment: none yet; explain that this phase builds and verifie
 - Produces: `paymentStatusUpsertRecord_(sheet, record): 'created' | 'updated'`
 - Produces: `paymentStatusApplyCalculationFormulas_(sheet, rowNumber): void`
 
-- [ ] **Step 1: Write failing sheet synchronization tests**
+- [x] **Step 1: Write failing sheet synchronization tests**
 
 Create `tests/payment-status-sync.test.js` using small fake `Workbook`, `Sheet`, and `Range` objects backed by two-dimensional arrays. The tests must assert these exact behaviors:
 
@@ -280,7 +280,7 @@ test('writes pending and payment type formulas for the payment row', () => {
 
 Also assert that `paymentStatusRecordFromApplicationRow_` works when Application columns are ordered `Email, Name, Phone Number, ...`, rather than assuming the older Name-first repository order.
 
-- [ ] **Step 2: Run the sync tests and verify failure**
+- [x] **Step 2: Run the sync tests and verify failure**
 
 Run:
 
@@ -290,7 +290,7 @@ node --test tests/payment-status-sync.test.js
 
 Expected: FAIL because the sheet interfaces do not exist.
 
-- [ ] **Step 3: Add schema and header resolution**
+- [x] **Step 3: Add schema and header resolution**
 
 Add these constants and behavior:
 
@@ -316,7 +316,7 @@ const PAYMENT_STATUS_HEADERS = [
 
 `paymentStatusResolveApplicationColumns_` must normalize header text and return zero-based indexes for `email`, `name`, `phone`, `paymentStatus`, `amountPaid`, and `paymentInfo`. It must throw a message listing any missing required headers.
 
-- [ ] **Step 4: Implement non-destructive Payment Status setup**
+- [x] **Step 4: Implement non-destructive Payment Status setup**
 
 `paymentStatusEnsureSheet_` must:
 
@@ -334,11 +334,11 @@ const pendingFormula = `=MAX(D${rowNumber}-SUM(E${rowNumber}:G${rowNumber}),0)`;
 const typeFormula = `=IF(SUM(E${rowNumber}:G${rowNumber})>=D${rowNumber},"Full Payment","Partial Payment")`;
 ```
 
-- [ ] **Step 5: Implement idempotent create/update**
+- [x] **Step 5: Implement idempotent create/update**
 
 `paymentStatusUpsertRecord_` must normalize the record email, scan column A once, and either append or update. On update it writes only A:E and J, leaves F:G untouched, and restores H:I formulas. Wrap callers that perform writes with `LockService.getDocumentLock()` rather than placing a new lock inside every row operation.
 
-- [ ] **Step 6: Run sync, rule, and syntax tests**
+- [x] **Step 6: Run sync, rule, and syntax tests**
 
 ```powershell
 node --test tests/payment-status-rules.test.js tests/payment-status-sync.test.js
@@ -347,7 +347,7 @@ node --check "Source/7 - Payment Status Automation.js"
 
 Expected: all tests PASS.
 
-- [ ] **Step 7: Commit and push Phase 2**
+- [x] **Step 7: Commit and push Phase 2**
 
 ```powershell
 git add "Source/7 - Payment Status Automation.js" tests/payment-status-sync.test.js
@@ -373,7 +373,7 @@ User test after deployment: run one controlled sync function for a test record a
 - Produces: `paymentStatusSyncApplicationRows_(workbook, rowNumbers): { created, updated, skipped, invalid }`
 - Produces: `syncExistingPayments(): object`
 
-- [ ] **Step 1: Write failing trigger and backfill tests**
+- [x] **Step 1: Write failing trigger and backfill tests**
 
 Cover these exact cases with mocked Spreadsheet events and sheets:
 
@@ -416,7 +416,7 @@ test('backfill reports created updated skipped and invalid rows', () => {
 
 Also assert edits outside the two named sheets, header-row edits, and unrelated Application columns return without writes.
 
-- [ ] **Step 2: Run trigger tests and verify failure**
+- [x] **Step 2: Run trigger tests and verify failure**
 
 ```powershell
 node --test tests/payment-status-trigger.test.js
@@ -424,7 +424,7 @@ node --test tests/payment-status-trigger.test.js
 
 Expected: FAIL because edit routing and backfill are not implemented.
 
-- [ ] **Step 3: Implement edit routing**
+- [x] **Step 3: Implement edit routing**
 
 `onEdit(e)` delegates to `paymentStatusHandleEdit_(e)`. The handler must:
 
@@ -436,7 +436,7 @@ Expected: FAIL because edit routing and backfill are not implemented.
 - on `Payment Status`, restore formulas when edits intersect columns D:G;
 - use one document lock per event and always release it in `finally`.
 
-- [ ] **Step 4: Implement the backfill command**
+- [x] **Step 4: Implement the backfill command**
 
 `syncExistingPayments()` obtains `SpreadsheetApp.getActiveSpreadsheet()`, scans all Application data rows through `paymentStatusSyncApplicationRows_`, and displays:
 
@@ -446,7 +446,7 @@ Payment sync complete: X created, Y updated, Z skipped, W invalid.
 
 The batch path must call the same validator and upsert used by `onEdit`, not duplicate the business rules.
 
-- [ ] **Step 5: Add the Payments menu without breaking existing menus**
+- [x] **Step 5: Add the Payments menu without breaking existing menus**
 
 In `Source/2 - Admissions Workbook Builder.js`, add:
 
@@ -457,7 +457,7 @@ const paymentsMenu = ui.createMenu('Payments')
 
 Then add `.addSubMenu(paymentsMenu)` to the existing `Automations` menu chain. Do not add a second `onOpen` function.
 
-- [ ] **Step 6: Run all payment automation tests**
+- [x] **Step 6: Run all payment automation tests**
 
 ```powershell
 node --test tests/payment-status-rules.test.js tests/payment-status-sync.test.js tests/payment-status-trigger.test.js
@@ -467,7 +467,7 @@ node --check "Source/2 - Admissions Workbook Builder.js"
 
 Expected: all tests PASS and both syntax checks succeed.
 
-- [ ] **Step 7: Commit and push Phase 3**
+- [x] **Step 7: Commit and push Phase 3**
 
 ```powershell
 git add "Source/7 - Payment Status Automation.js" "Source/2 - Admissions Workbook Builder.js" tests/payment-status-trigger.test.js
@@ -498,7 +498,7 @@ User test after deployment:
 - Produces: `paymentReminderBuildReminders_(workbook)` compatible with three installments.
 - Produces: admissions workbook setup that recognizes `Payment Status` without clearing existing data.
 
-- [ ] **Step 1: Write failing reminder regression tests**
+- [x] **Step 1: Write failing reminder regression tests**
 
 Create a fake `Payment Status` sheet with the approved headers and assert:
 
@@ -520,7 +520,7 @@ test('fully paid student receives no reminder', () => {
 });
 ```
 
-- [ ] **Step 2: Run the regression test and verify failure**
+- [x] **Step 2: Run the regression test and verify failure**
 
 ```powershell
 node --test tests/payment-reminder.test.js
@@ -528,7 +528,7 @@ node --test tests/payment-reminder.test.js
 
 Expected: FAIL because the current reminder expects `Payment sheet`, Name before Email, and only two installments.
 
-- [ ] **Step 3: Refactor payment reminders to the approved schema**
+- [x] **Step 3: Refactor payment reminders to the approved schema**
 
 Change `PAYMENT_REMINDER_SHEETS.PAYMENT` to `Payment Status`. Resolve `1st Payment`, `2nd Payment`, and `3rd Payment` by header. Require Name, Email, Amount Payable, and 1st Payment; treat absent optional later installments as zero. Calculate:
 
@@ -539,7 +539,7 @@ const owing = Math.max(payable - paid, 0);
 
 Preserve existing preview, test-send, live-send, confirmation, and email-body behavior.
 
-- [ ] **Step 4: Make admissions setup compatible and non-destructive**
+- [x] **Step 4: Make admissions setup compatible and non-destructive**
 
 Change `ADMISSIONS_SHEETS.PAYMENT` to `Payment Status`. When setup runs against the existing new workbook:
 
@@ -551,7 +551,7 @@ Change `ADMISSIONS_SHEETS.PAYMENT` to `Payment Status`. When setup runs against 
 
 Add regression assertions to `tests/payment-status-sync.test.js` for existing data preservation and Email-first header resolution.
 
-- [ ] **Step 5: Run the full suite and syntax checks**
+- [x] **Step 5: Run the full suite and syntax checks**
 
 ```powershell
 node --test tests/*.test.js
@@ -562,7 +562,7 @@ node --check "Source/7 - Payment Status Automation.js"
 
 Expected: all tests PASS and syntax checks succeed.
 
-- [ ] **Step 6: Commit and push Phase 4**
+- [x] **Step 6: Commit and push Phase 4**
 
 ```powershell
 git add "Source/1 - Payment Reminder.js" "Source/2 - Admissions Workbook Builder.js" tests/payment-reminder.test.js tests/payment-status-sync.test.js
@@ -586,7 +586,7 @@ User test after deployment: preview payment reminders and confirm a student with
 - Consumes: all implemented and tested behavior from Tasks 1–4.
 - Produces: repository/operator documentation and a clasp configuration targeting `16LMmr9kRkZFP3e2YTLLC-lYhHlkIZ7ssTyUmYkJyfcjl1nvx2lS_cVeL`.
 
-- [ ] **Step 1: Update the README with plain-language operating steps**
+- [x] **Step 1: Update the README with plain-language operating steps**
 
 Document:
 
@@ -599,7 +599,7 @@ Document:
 - how corrections update the first payment without clearing later installments;
 - `node --test tests/*.test.js` and `clasp.cmd status` commands.
 
-- [ ] **Step 2: Point clasp at the supplied target**
+- [x] **Step 2: Point clasp at the supplied target**
 
 Change only `.clasp.json`'s `scriptId`:
 
@@ -609,7 +609,7 @@ Change only `.clasp.json`'s `scriptId`:
 
 Keep `rootDir`, extensions, and the remaining clasp settings unchanged.
 
-- [ ] **Step 3: Run final local verification**
+- [x] **Step 3: Run final local verification**
 
 ```powershell
 node --test tests/*.test.js
@@ -627,11 +627,11 @@ Expected:
 - clasp lists the manifest and all seven numbered source files against the new target configuration;
 - Git reports no whitespace errors.
 
-- [ ] **Step 4: Update artifact checklists with verified evidence**
+- [x] **Step 4: Update artifact checklists with verified evidence**
 
 Mark only completed checklist items in the design and implementation artifacts. Record the exact test command and pass count. Leave Apps Script deployment and live spreadsheet checks unchecked until they actually occur.
 
-- [ ] **Step 5: Commit and push Phase 5**
+- [x] **Step 5: Commit and push Phase 5**
 
 ```powershell
 git add .clasp.json README.md artifacts/payment-status-automation.md artifacts/payment-status-automation-implementation-plan.md
@@ -639,11 +639,13 @@ git commit -m "Document and configure payment automation rollout"
 git push
 ```
 
-- [ ] **Step 6: Request deployment approval**
+- [x] **Step 6: Request deployment approval**
 
 Report the final local evidence and ask the user to approve `clasp.cmd push`. Do not run it before approval.
 
-- [ ] **Step 7: Deploy and perform the controlled Google Sheets smoke test after approval**
+- [x] **Step 7: Deploy the verified files to the approved Apps Script project**
+
+- [ ] **Step 8: Perform the controlled Google Sheets smoke test**
 
 Run:
 
@@ -662,6 +664,15 @@ Then have the user reload the spreadsheet and verify:
 7. Re-running backfill creates no duplicates.
 
 After the smoke test, commit any evidence/documentation-only updates separately and push them.
+
+## Execution Evidence
+
+- TDD red runs were observed before each implementation phase.
+- Final automated run: 32 tests passed, 0 failed.
+- All seven numbered source files passed JavaScript syntax checking.
+- `clasp.cmd status` listed the seven scripts and manifest under the supplied target.
+- `clasp.cmd push --force` reported `Pushed 8 files`.
+- Phase commits were pushed after each successful verification checkpoint.
 
 ---
 

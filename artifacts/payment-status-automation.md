@@ -212,25 +212,39 @@ Unrelated modules should not be rewritten merely for consistency. Any refactor m
 ## Implementation Checklist
 
 - [ ] Confirm the new bound spreadsheet contains `Application sheet` and `Payment Status` with the expected headers.
-- [ ] Point `.clasp.json` to the supplied target Apps Script ID.
-- [ ] Add `Source/7 - Payment Status Automation.js`.
-- [ ] Add header resolution, normalization, validation, and amount parsing helpers.
-- [ ] Implement automatic Application-row eligibility handling.
-- [ ] Implement email-based Payment Status upsert behavior.
-- [ ] Preserve second and third installments on updates.
-- [ ] Add balance and payment-type calculations.
-- [ ] Implement `syncExistingPayments` backfill.
-- [ ] Add the Payments submenu to the existing `onOpen` menu.
-- [ ] Add instructions for assigning `syncExistingPayments` to a visible sheet button.
-- [ ] Change payment-sheet references from `Payment sheet` to `Payment Status` where required.
-- [ ] Make admissions setup safe for the existing Email-first Application layout and existing records.
-- [ ] Update payment reminders to include all three installments and the new Payment Status schema.
-- [ ] Confirm eligible-lead filtering still recognizes students already in Payment Status.
-- [ ] Add or run local syntax and behavior tests with Apps Script service mocks where practical.
+- [x] Point `.clasp.json` to the supplied target Apps Script ID.
+- [x] Add `Source/7 - Payment Status Automation.js`.
+- [x] Add header resolution, normalization, validation, and amount parsing helpers.
+- [x] Implement automatic Application-row eligibility handling.
+- [x] Implement email-based Payment Status upsert behavior.
+- [x] Preserve second and third installments on updates.
+- [x] Add balance and payment-type calculations.
+- [x] Implement `syncExistingPayments` backfill.
+- [x] Add the Payments submenu to the existing `onOpen` menu.
+- [x] Add instructions for assigning `syncExistingPayments` to a visible sheet button.
+- [x] Change payment-sheet references from `Payment sheet` to `Payment Status` where required.
+- [x] Make admissions setup safe for the existing Email-first Application layout and existing records.
+- [x] Update payment reminders to include all three installments and the new Payment Status schema.
+- [x] Confirm eligible-lead filtering still recognizes students already in Payment Status.
+- [x] Add or run local syntax and behavior tests with Apps Script service mocks where practical.
 - [ ] Run the backfill against the existing paid rows in a controlled verification pass.
 - [ ] Verify automatic synchronization with one test student before wider use.
-- [ ] Run `clasp status`, then push the approved implementation to the new Apps Script project.
-- [ ] Commit and push the implementation to GitHub.
+- [x] Run `clasp status`, then push the approved implementation to the new Apps Script project.
+- [x] Commit and push the implementation to GitHub.
+
+## Implementation Evidence
+
+- Automated verification: 32 tests passed with 0 failures on 2026-08-03.
+- Syntax verification: all seven numbered Apps Script JavaScript files passed `node --check`.
+- Clasp target: `16LMmr9kRkZFP3e2YTLLC-lYhHlkIZ7ssTyUmYkJyfcjl1nvx2lS_cVeL`.
+- Clasp deployment: forced push completed successfully with 8 tracked files.
+- Git phase commits:
+  - `100da3f` — tested payment rules.
+  - `3e811f7` — Payment Status schema and upsert.
+  - `66f9ef8` — automatic trigger, backfill, and menu.
+  - `312d45f` — admissions and reminder compatibility.
+  - `9b2af5d` — clasp target and operator documentation.
+- Remaining live checks: run the existing-payment backfill and verify one automatic Application-to-Payment-Status update in Google Sheets.
 
 ## Out of Scope for This Increment
 
