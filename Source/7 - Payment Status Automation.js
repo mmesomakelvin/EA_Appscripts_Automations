@@ -133,6 +133,39 @@ function paymentStatusLooksLikeEmail_(value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(paymentStatusNormalizeEmail_(value));
 }
 
+function paymentStatusShouldSwapIdentity_(emailValue, nameValue) {
+  const emailText = String(emailValue || '').trim();
+  const nameText = String(nameValue || '').trim();
+  if (!emailText || !nameText) return false;
+  return !paymentStatusLooksLikeEmail_(emailText) && paymentStatusLooksLikeEmail_(nameText);
+}
+
+function paymentStatusCorrectApplicationIdentities_(sheet, columns, rowNumbers) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return 0;
+
+  const candidates = rowNumbers == null
+    ? Array.from({ length: lastRow - 1 }, (_, index) => index + 2)
+    : Array.from(rowNumbers);
+  let corrected = 0;
+
+  candidates.forEach((rowNumber) => {
+    if (rowNumber < 2 || rowNumber > lastRow) return;
+
+    const emailCell = sheet.getRange(rowNumber, columns.email + 1);
+    const nameCell = sheet.getRange(rowNumber, columns.name + 1);
+    const emailValue = emailCell.getValues()[0][0];
+    const nameValue = nameCell.getValues()[0][0];
+    if (!paymentStatusShouldSwapIdentity_(emailValue, nameValue)) return;
+
+    emailCell.setValue(String(nameValue).trim());
+    nameCell.setValue(String(emailValue).trim());
+    corrected++;
+  });
+
+  return corrected;
+}
+
 function paymentStatusCanonicalPaymentRow_(values, displayValues, isLegacyLayout) {
   const emailIndex = isLegacyLayout ? 1 : 0;
   const nameIndex = isLegacyLayout ? 0 : 1;
