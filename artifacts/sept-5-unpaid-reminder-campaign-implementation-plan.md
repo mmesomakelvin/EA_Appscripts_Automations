@@ -16,7 +16,7 @@
 - Sept 5 Availability blank, `Pending Response`, or `Confirmed` may receive mail; `Not Attending` never receives another campaign email.
 - Emails 1–8 use one cohort-wide calendar beginning at LIVE activation; new students join the next future message without backfill.
 - Emails 2–8 are three calendar days apart and alternate noon, 9 a.m., noon, 9 a.m. in `Africa/Lagos`.
-- Ordinary messages due on or after September 5, 2026 are omitted.
+- Scheduled Emails 2–8 due on or after September 5, 2026 are omitted; a first activation before 9:00 a.m. on September 5 may send Email 1 immediately.
 - Email 9 is due September 5, 2026 at 9 a.m. and may send only before the 10 a.m. program start.
 - At or after `2026-09-05T09:00:00.000Z` (10:00 a.m. Africa/Lagos), activation and every campaign send path are blocked.
 - Every assembled email must contain exactly: `Make payment using the account details below to secure your spot, and send us a copy of the receipt once payment is made.`

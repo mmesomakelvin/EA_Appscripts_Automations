@@ -97,7 +97,7 @@ The campaign uses one cohort-wide calendar rather than starting a separate nine-
   - Email 7: 9:00 a.m.
   - Email 8: noon
 - Email 9 is a special final message scheduled for September 5, 2026 at 9:00 a.m. Africa/Lagos time.
-- Any ordinary sequence date that falls on or after September 5 is omitted. Email 9 remains the only September 5 message and the final campaign email.
+- Scheduled Emails 2–8 that fall on or after September 5 are omitted. On September 5, a first activation before 9:00 a.m. may send Email 1 immediately; from 9:00 a.m. onward Email 9 is the only message that may be sent.
 - Email 9 has a final delivery window from 9:00 a.m. until, but not including, the 10:00 a.m. program start.
 - At or after 10:00 a.m. Africa/Lagos on September 5, activation and every campaign send path are blocked.
 
@@ -441,7 +441,7 @@ Automated tests will prove:
 - Paid, Partial, and Not Attending stop or exclude correctly;
 - only SENT or PREVIOUSLY SENT admission recipients enroll;
 - global schedule generation and alternating intended times;
-- ordinary emails due on or after September 5 are omitted;
+- scheduled Emails 2–8 due on or after September 5 are omitted, while a first activation before 9:00 a.m. may still send Email 1;
 - Email 9 is due only on September 5 and is the final message;
 - late admissions join the next future message without backfill;
 - all nine subjects, core benefit claims, fee values, bank details, YES/NO request, receipt instruction, and contact number are present;
