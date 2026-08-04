@@ -16,7 +16,7 @@ test('Application template defaults to Email-first order', () => {
   const headers = [...api.admissionsResolveTemplateHeaders_([], true)];
 
   assert.deepEqual(headers.slice(0, 3), ['Email', 'Name', 'Phone Number']);
-  assert.equal(headers.at(-1), 'Admission Email Status');
+  assert.deepEqual(headers.slice(-2), ['Sept 5 Availability', 'Sept 5 Reminder Status']);
   assert.equal(headers.filter((header) => header === 'Admission Email Status').length, 1);
 });
 
@@ -28,8 +28,16 @@ test('Application template preserves existing Email-first columns and extras', (
 
   assert.deepEqual(
     [...api.admissionsResolveTemplateHeaders_(existing, false)],
-    [...existing, 'Admission Email Status']
+    [...existing, 'Admission Email Status', 'Sept 5 Availability', 'Sept 5 Reminder Status']
   );
+});
+
+test('Application template appends the Sept 5 campaign control headers exactly once', () => {
+  const headers = [...api.admissionsResolveTemplateHeaders_([], true)];
+
+  assert.deepEqual(headers.slice(-2), ['Sept 5 Availability', 'Sept 5 Reminder Status']);
+  assert.equal(headers.filter((header) => header === 'Sept 5 Availability').length, 1);
+  assert.equal(headers.filter((header) => header === 'Sept 5 Reminder Status').length, 1);
 });
 
 test('admissions sync respects Email-first layout and excludes Payment Status emails', () => {

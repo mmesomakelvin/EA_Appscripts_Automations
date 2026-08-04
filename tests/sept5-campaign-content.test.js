@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { loadAppsScript } = require('./apps-script-loader');
+const { FakeSheet, FakeWorkbook } = require('./fake-spreadsheet');
 
 const sourcePath = path.join(__dirname, '..', 'Source', '9 - Sept 5 Reminder Campaign.js');
 
@@ -179,4 +180,152 @@ test('supporting helpers normalize, escape, parse, and format predictable values
     api.sept5CampaignFormatTimestamp_(new Date('2026-09-05T08:00:00.000Z')),
     '2026-09-05 09:00:00'
   );
+});
+
+function createCampaignOperatorRuntime(options = {}) {
+  const application = new FakeSheet('Application sheet', [
+    [
+      'Email', 'Name', 'Assessment Status', 'Admission Status', 'Payment Status',
+      'Admission Email Status', 'Sept 5 Availability', 'Sept 5 Reminder Status',
+    ],
+    ['ada@example.com', 'Ada', 'Done', 'Admitted', 'Not Paid', 'SENT on 2026-08-04', '', ''],
+  ]);
+  const liveLog = new FakeSheet('Sept 5 Campaign Log', [
+    ['Unique Key', 'Email', 'Name', 'Campaign Email Number', 'Scheduled Date/Time', 'Actual Attempt Time', 'Result', 'Error'],
+    ['ada@example.com|sept-5-2026|1', 'ada@example.com', 'Ada', 1, '', '', 'SENT', ''],
+  ]);
+  const workbook = new FakeWorkbook([application, liveLog]);
+  workbook.getId = () => 'workbook-123';
+  const properties = { SEPT5_CAMPAIGN_STATE: JSON.stringify({ active: true, schedule: [{ number: 1 }] }) };
+  const mailCalls = [];
+  const prompts = [];
+  const alerts = [];
+  const ui = {
+    Button: { OK: 'OK', CANCEL: 'CANCEL' },
+    ButtonSet: { OK_CANCEL: 'OK_CANCEL' },
+    prompt(title, message) {
+      prompts.push({ title, message });
+      return {
+        getSelectedButton: () => options.cancel ? 'CANCEL' : 'OK',
+        getResponseText: () => options.address == null ? 'tester@example.com' : options.address,
+      };
+    },
+    alert(message) { alerts.push(message); },
+  };
+  return {
+    workbook,
+    application,
+    liveLog,
+    properties,
+    mailCalls,
+    prompts,
+    alerts,
+    globals: {
+      SpreadsheetApp: {
+        getActiveSpreadsheet: () => workbook,
+        getUi: () => ui,
+        newDataValidation() {
+          return {
+            requireValueInList() { return this; },
+            setAllowInvalid() { return this; },
+            build() { return {}; },
+          };
+        },
+      },
+      MailApp: {
+        getRemainingDailyQuota: () => options.quota == null ? 100 : options.quota,
+        sendEmail(message) { mailCalls.push(message); },
+      },
+      PropertiesService: {
+        getScriptProperties: () => ({
+          getProperty: (key) => properties[key] || null,
+          setProperty: (key, value) => { properties[key] = value; },
+        }),
+      },
+    },
+  };
+}
+
+function loadCampaignOperators(runtime) {
+  return loadAppsScript(sourcePath, `({
+    previewSept5CampaignEmails: typeof previewSept5CampaignEmails === 'undefined' ? undefined : previewSept5CampaignEmails,
+    sendTestSept5CampaignEmails: typeof sendTestSept5CampaignEmails === 'undefined' ? undefined : sendTestSept5CampaignEmails,
+  })`, runtime.globals).exports;
+}
+
+test('preview writes exactly nine unsent assembled campaign messages without mail or Application changes', () => {
+  const runtime = createCampaignOperatorRuntime();
+  const beforeApplication = JSON.stringify(runtime.application.values);
+  const beforeLog = JSON.stringify(runtime.liveLog.values);
+  const beforeState = runtime.properties.SEPT5_CAMPAIGN_STATE;
+  const operators = loadCampaignOperators(runtime);
+
+  const result = operators.previewSept5CampaignEmails();
+
+  const preview = runtime.workbook.getSheetByName('Sept 5 Campaign Preview');
+  assert.equal(result.previewed, 9);
+  assert.equal(preview.getLastRow(), 10);
+  assert.deepEqual(preview.values[0], [
+    'Message Number', 'Intended Timing', 'Subject', 'Plain-Text Body', 'HTML Body', 'Status',
+  ]);
+  preview.values.slice(1).forEach((row, index) => {
+    assert.equal(row[0], index + 1);
+    assert.ok(String(row[1]).trim());
+    assert.match(row[2], /./);
+    assert.match(row[3], /^Hi Aspiring Data Professional,/);
+    assert.match(row[4], /<p>Hi Aspiring Data Professional,/);
+    assert.equal(row[5], 'NOT SENT');
+  });
+  assert.equal(runtime.mailCalls.length, 0);
+  assert.equal(JSON.stringify(runtime.application.values), beforeApplication);
+  assert.equal(JSON.stringify(runtime.liveLog.values), beforeLog);
+  assert.equal(runtime.properties.SEPT5_CAMPAIGN_STATE, beforeState);
+});
+
+test('TEST sends all nine campaign messages only to one entered address without LIVE mutations', () => {
+  const runtime = createCampaignOperatorRuntime({ address: 'test.recipient@example.com' });
+  const beforeApplication = JSON.stringify(runtime.application.values);
+  const beforeLog = JSON.stringify(runtime.liveLog.values);
+  const beforeState = runtime.properties.SEPT5_CAMPAIGN_STATE;
+  const operators = loadCampaignOperators(runtime);
+
+  const result = operators.sendTestSept5CampaignEmails();
+
+  assert.deepEqual({ ...result }, { sent: 9, recipient: 'test.recipient@example.com' });
+  assert.equal(runtime.prompts.length, 1);
+  assert.equal(runtime.mailCalls.length, 9);
+  runtime.mailCalls.forEach((message, index) => {
+    assert.equal(message.to, 'test.recipient@example.com');
+    assert.match(message.subject, new RegExp(`^\\[TEST Email ${index + 1} of 9\\] `));
+    assert.match(message.body, new RegExp(`original campaign email number: ${index + 1}`, 'i'));
+    assert.match(message.htmlBody, /<p>/);
+  });
+  assert.equal(JSON.stringify(runtime.application.values), beforeApplication);
+  assert.equal(JSON.stringify(runtime.liveLog.values), beforeLog);
+  assert.equal(runtime.properties.SEPT5_CAMPAIGN_STATE, beforeState);
+});
+
+test('TEST refuses cancelled, invalid, and quota-insufficient requests without sending', () => {
+  [
+    createCampaignOperatorRuntime({ cancel: true }),
+    createCampaignOperatorRuntime({ address: 'not-an-email' }),
+    createCampaignOperatorRuntime({ quota: 18 }),
+  ].forEach((runtime) => {
+    const beforeApplication = JSON.stringify(runtime.application.values);
+    const beforeLog = JSON.stringify(runtime.liveLog.values);
+    const beforeState = runtime.properties.SEPT5_CAMPAIGN_STATE;
+    const operators = loadCampaignOperators(runtime);
+
+    const result = operators.sendTestSept5CampaignEmails();
+
+    assert.equal(result.sent, 0);
+    assert.equal(runtime.mailCalls.length, 0);
+    assert.equal(JSON.stringify(runtime.application.values), beforeApplication);
+    assert.equal(JSON.stringify(runtime.liveLog.values), beforeLog);
+    assert.equal(runtime.properties.SEPT5_CAMPAIGN_STATE, beforeState);
+  });
+  const quotaRuntime = createCampaignOperatorRuntime({ quota: 18 });
+  const quotaOperators = loadCampaignOperators(quotaRuntime);
+  quotaOperators.sendTestSept5CampaignEmails();
+  assert.match(quotaRuntime.alerts.join('\n'), /required.*19.*available.*18/i);
 });

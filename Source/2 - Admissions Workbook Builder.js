@@ -21,6 +21,8 @@ const ADMISSIONS_APPLICATION_HEADERS = [
   'Amount Paid',
   'Date paid',
   'Admission Email Status',
+  'Sept 5 Availability',
+  'Sept 5 Reminder Status',
 ];
 
 /**
@@ -44,6 +46,13 @@ function onOpen() {
     .addItem('Send LIVE Cohort Welcome Emails', 'sendLiveCohortWelcomeFollowUpEmails');
   const paymentsMenu = ui.createMenu('Payments')
     .addItem('Sync Existing Payments', 'syncExistingPayments');
+  const sept5CampaignMenu = ui.createMenu('Sept 5 Reminder Campaign')
+    .addItem('Preview All 9 Campaign Emails', 'previewSept5CampaignEmails')
+    .addItem('Send TEST 9-Email Campaign', 'sendTestSept5CampaignEmails')
+    .addItem('Set Up Sept 5 Campaign â€” No Emails', 'setupSept5Campaign')
+    .addItem('Activate LIVE Sept 5 Campaign', 'activateLiveSept5Campaign')
+    .addItem('Pause Sept 5 Campaign', 'pauseSept5Campaign')
+    .addItem('Run Due Reminders Now', 'runDueSept5CampaignEmails');
 
   ui.createMenu('Automations')
     .addSubMenu(admissionsMenu)
@@ -51,6 +60,7 @@ function onOpen() {
     .addSubMenu(emailMenu)
     .addSubMenu(marketingMenu)
     .addSubMenu(paymentsMenu)
+    .addSubMenu(sept5CampaignMenu)
     .addToUi();
 
   // Attach certificate menu from the certificate script file when available.

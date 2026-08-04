@@ -148,3 +148,90 @@ test('creates the exact campaign log schema and indexes its most recent duplicat
     result: 'FAILED',
   });
 });
+
+function createSetupRuntime() {
+  const application = new FakeSheet('Application sheet', [
+    APPLICATION_HEADERS,
+    toApplicationValues(validApplicationRow()),
+    toApplicationValues(validApplicationRow({ email: 'grace@example.com', name: 'Grace Hopper' })),
+    toApplicationValues(validApplicationRow({ email: 'katherine@example.com', name: 'Katherine Johnson' })),
+    toApplicationValues(validApplicationRow({ email: 'margaret@example.com', name: 'Margaret Hamilton' })),
+    toApplicationValues(validApplicationRow({ email: 'paid@example.com', payment: 'Paid' })),
+  ]);
+  const workbook = new FakeWorkbook([application]);
+  workbook.getId = () => 'workbook-123';
+  const triggerRecord = (handler) => ({ handler, getHandlerFunction: () => handler });
+  const triggers = [
+    triggerRecord('sept5CampaignHourlyTrigger'),
+    triggerRecord('sept5CampaignHourlyTrigger'),
+    triggerRecord('sept5CampaignEditTrigger'),
+    triggerRecord('sept5CampaignEditTrigger'),
+    triggerRecord('unrelatedTrigger'),
+  ];
+  const properties = {};
+  const mailCalls = [];
+  const globals = {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => workbook,
+      newDataValidation() { return dataValidation([]); },
+    },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: (key) => properties[key] || null,
+        setProperty: (key, value) => { properties[key] = value; },
+      }),
+    },
+    ScriptApp: {
+      getProjectTriggers: () => triggers.slice(),
+      deleteTrigger(trigger) {
+        const index = triggers.indexOf(trigger);
+        if (index >= 0) triggers.splice(index, 1);
+      },
+      newTrigger(handler) {
+        return {
+          timeBased() {
+            return {
+              everyHours(hours) {
+                assert.equal(hours, 1);
+                return { create() { triggers.push(triggerRecord(handler)); } };
+              },
+            };
+          },
+          forSpreadsheet(targetWorkbook) {
+            assert.equal(targetWorkbook, workbook);
+            return {
+              onEdit() { return { create() { triggers.push(triggerRecord(handler)); } }; },
+            };
+          },
+        };
+      },
+    },
+    MailApp: { sendEmail() { mailCalls.push(true); } },
+  };
+  return { workbook, triggers, properties, mailCalls, globals };
+}
+
+test('paused setup is idempotent, creates only campaign triggers, and stores inactive state', () => {
+  const runtime = createSetupRuntime();
+  const { exports: operators } = loadAppsScript(sourcePath, `({
+    setupSept5Campaign: typeof setupSept5Campaign === 'undefined' ? undefined : setupSept5Campaign,
+    sept5CampaignReadState_: typeof sept5CampaignReadState_ === 'undefined' ? undefined : sept5CampaignReadState_,
+  })`, runtime.globals);
+
+  const first = operators.setupSept5Campaign();
+  const second = operators.setupSept5Campaign();
+
+  assert.deepEqual({ ...first }, { hourlyTriggers: 1, editTriggers: 1, eligible: 4 });
+  assert.deepEqual({ ...second }, { hourlyTriggers: 1, editTriggers: 1, eligible: 4 });
+  assert.equal(runtime.mailCalls.length, 0);
+  const state = JSON.parse(runtime.properties.SEPT5_CAMPAIGN_STATE);
+  assert.equal(state.campaignId, 'sept-5-2026');
+  assert.equal(state.workbookId, 'workbook-123');
+  assert.equal(state.active, false);
+  assert.equal(state.activationIso, '');
+  assert.deepEqual(state.schedule, []);
+  assert.deepEqual(JSON.parse(JSON.stringify(operators.sept5CampaignReadState_())), state);
+  assert.equal(runtime.triggers.filter((trigger) => trigger.handler === 'unrelatedTrigger').length, 1);
+  assert.equal(runtime.triggers.filter((trigger) => trigger.handler === 'sept5CampaignHourlyTrigger').length, 1);
+  assert.equal(runtime.triggers.filter((trigger) => trigger.handler === 'sept5CampaignEditTrigger').length, 1);
+});

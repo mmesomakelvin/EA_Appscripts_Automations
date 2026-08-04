@@ -415,3 +415,162 @@ function sept5CampaignReadLogIndex_(logSheet) {
   });
   return index;
 }
+
+const SEPT5_CAMPAIGN_STATE_KEY = 'SEPT5_CAMPAIGN_STATE';
+
+function sept5CampaignDefaultState_(workbook) {
+  return {
+    campaignId: SEPT5_CAMPAIGN_CONFIG.id,
+    workbookId: workbook ? workbook.getId() : '',
+    active: false,
+    activationIso: '',
+    schedule: [],
+  };
+}
+
+function sept5CampaignReadState_() {
+  const stored = PropertiesService.getScriptProperties().getProperty(SEPT5_CAMPAIGN_STATE_KEY);
+  if (!stored) return sept5CampaignDefaultState_(null);
+  try {
+    return JSON.parse(stored);
+  } catch (err) {
+    throw new Error(`Invalid Sept 5 campaign state: ${err.message}`);
+  }
+}
+
+function sept5CampaignWriteState_(state) {
+  PropertiesService.getScriptProperties().setProperty(SEPT5_CAMPAIGN_STATE_KEY, JSON.stringify(state));
+  return state;
+}
+
+function sept5CampaignPreviewHeaders_() {
+  return [
+    'Message Number', 'Intended Timing', 'Subject', 'Plain-Text Body', 'HTML Body', 'Status',
+  ];
+}
+
+function sept5CampaignEnsurePreviewSheet_(workbook) {
+  let sheet = workbook.getSheetByName(SEPT5_CAMPAIGN_CONFIG.previewSheet);
+  if (!sheet) sheet = workbook.insertSheet(SEPT5_CAMPAIGN_CONFIG.previewSheet);
+  const headers = sept5CampaignPreviewHeaders_();
+  if (sheet.getMaxColumns() < headers.length) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), headers.length - sheet.getMaxColumns());
+  }
+  sheet.getRange(1, 1, 1, headers.length)
+    .setValues([headers])
+    .setFontWeight('bold')
+    .setFontColor('#ffffff')
+    .setBackground('#2f6f58');
+  sheet.setFrozenRows(1);
+  return sheet;
+}
+
+function sept5CampaignIntendedTiming_(messageNumber) {
+  const number = Number(messageNumber);
+  if (number === 1) return 'On campaign activation';
+  if (number === 9) return 'September 5, 2026 at 9:00 AM Africa/Lagos';
+  const hour = number % 2 === 0 ? '12:00 PM' : '9:00 AM';
+  return `3 days after Email ${number - 1} at ${hour} Africa/Lagos`;
+}
+
+function sept5CampaignBuildPreviewRows_() {
+  return sept5CampaignBuildTemplates_().map((template) => {
+    const rendered = sept5CampaignRenderTemplate_(template.number, 'Aspiring Data Professional');
+    return [
+      template.number,
+      sept5CampaignIntendedTiming_(template.number),
+      rendered.subject,
+      rendered.body,
+      rendered.htmlBody,
+      'NOT SENT',
+    ];
+  });
+}
+
+function previewSept5CampaignEmails() {
+  const workbook = SpreadsheetApp.getActiveSpreadsheet();
+  const previewSheet = sept5CampaignEnsurePreviewSheet_(workbook);
+  const headers = sept5CampaignPreviewHeaders_();
+  const rows = sept5CampaignBuildPreviewRows_();
+  previewSheet.clear();
+  previewSheet.getRange(1, 1, 1, headers.length)
+    .setValues([headers])
+    .setFontWeight('bold')
+    .setFontColor('#ffffff')
+    .setBackground('#2f6f58');
+  previewSheet.setFrozenRows(1);
+  previewSheet.getRange(2, 1, rows.length, headers.length).setValues(rows);
+  return { previewed: rows.length };
+}
+
+function sept5CampaignTestEmailBody_(messageNumber, body) {
+  return `This is a TEST send for original campaign email number: ${messageNumber}.\n` +
+    'No student records, campaign state, or LIVE delivery log were changed.\n\n' + body;
+}
+
+function sendTestSept5CampaignEmails() {
+  const ui = SpreadsheetApp.getUi();
+  const response = ui.prompt(
+    'Send TEST 9-Email Campaign',
+    'Enter the one email address that should receive all nine TEST messages.',
+    ui.ButtonSet.OK_CANCEL
+  );
+  if (response.getSelectedButton() !== ui.Button.OK) return { sent: 0 };
+
+  const recipient = String(response.getResponseText() || '').trim();
+  if (!sept5CampaignLooksLikeEmail_(recipient)) {
+    ui.alert('Enter one valid email address before sending the TEST campaign.');
+    return { sent: 0 };
+  }
+
+  const requiredQuota = SEPT5_CAMPAIGN_TEMPLATES.length + SEPT5_CAMPAIGN_CONFIG.quotaReserve;
+  const availableQuota = MailApp.getRemainingDailyQuota();
+  if (availableQuota < requiredQuota) {
+    ui.alert(`TEST campaign required recipients: ${requiredQuota}; available recipients: ${availableQuota}. No emails were sent.`);
+    return { sent: 0 };
+  }
+
+  SEPT5_CAMPAIGN_TEMPLATES.forEach((template) => {
+    const rendered = sept5CampaignRenderTemplate_(template.number, 'Test Recipient');
+    const testBody = sept5CampaignTestEmailBody_(template.number, rendered.body);
+    MailApp.sendEmail({
+      to: recipient,
+      subject: `[TEST Email ${template.number} of 9] ${rendered.subject}`,
+      body: testBody,
+      htmlBody: sept5CampaignPlainTextToHtml_(testBody),
+    });
+  });
+  return { sent: SEPT5_CAMPAIGN_TEMPLATES.length, recipient };
+}
+
+function sept5CampaignCountEligible_(applicationSheet, columns) {
+  const lastRow = applicationSheet.getLastRow();
+  if (lastRow < 2) return 0;
+  const rows = applicationSheet.getRange(2, 1, lastRow - 1, applicationSheet.getLastColumn()).getValues();
+  return rows.filter((row) => sept5CampaignClassifyRow_(row, columns).eligible).length;
+}
+
+function sept5CampaignReplaceTriggers_(workbook) {
+  const handlers = ['sept5CampaignHourlyTrigger', 'sept5CampaignEditTrigger'];
+  ScriptApp.getProjectTriggers().forEach((trigger) => {
+    if (handlers.includes(trigger.getHandlerFunction())) ScriptApp.deleteTrigger(trigger);
+  });
+  ScriptApp.newTrigger('sept5CampaignHourlyTrigger').timeBased().everyHours(1).create();
+  ScriptApp.newTrigger('sept5CampaignEditTrigger').forSpreadsheet(workbook).onEdit().create();
+  return { hourlyTriggers: 1, editTriggers: 1 };
+}
+
+function setupSept5Campaign() {
+  const workbook = SpreadsheetApp.getActiveSpreadsheet();
+  const applicationSheet = workbook.getSheetByName(SEPT5_CAMPAIGN_CONFIG.applicationSheet);
+  if (!applicationSheet) {
+    throw new Error(`Missing required sheet: ${SEPT5_CAMPAIGN_CONFIG.applicationSheet}`);
+  }
+  const columns = sept5CampaignEnsureApplicationControls_(applicationSheet);
+  sept5CampaignEnsureLogSheet_(workbook);
+  sept5CampaignEnsurePreviewSheet_(workbook);
+  const eligible = sept5CampaignCountEligible_(applicationSheet, columns);
+  sept5CampaignWriteState_(sept5CampaignDefaultState_(workbook));
+  const triggers = sept5CampaignReplaceTriggers_(workbook);
+  return Object.assign(triggers, { eligible });
+}

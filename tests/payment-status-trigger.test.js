@@ -398,6 +398,29 @@ test('Automations menu exposes the existing-payment sync control', () => {
   ]);
 });
 
+test('Automations menu exposes the separate Sept 5 Reminder Campaign controls in order', () => {
+  const ui = new FakeUi();
+  const admissionsPath = path.join(__dirname, '..', 'Source', '2 - Admissions Workbook Builder.js');
+  const { exports: admissions } = loadAppsScript(admissionsPath, `({ onOpen })`, {
+    SpreadsheetApp: { getUi: () => ui },
+  });
+
+  admissions.onOpen();
+
+  const automations = ui.menus.find((menu) => menu.title === 'Automations');
+  const campaign = automations.subMenus.find(
+    (menu) => menu.title === 'Sept 5 Reminder Campaign'
+  );
+  assert.deepEqual(campaign.items.map((item) => [item.label, item.functionName]), [
+    ['Preview All 9 Campaign Emails', 'previewSept5CampaignEmails'],
+    ['Send TEST 9-Email Campaign', 'sendTestSept5CampaignEmails'],
+    ['Set Up Sept 5 Campaign â€” No Emails', 'setupSept5Campaign'],
+    ['Activate LIVE Sept 5 Campaign', 'activateLiveSept5Campaign'],
+    ['Pause Sept 5 Campaign', 'pauseSept5Campaign'],
+    ['Run Due Reminders Now', 'runDueSept5CampaignEmails'],
+  ]);
+});
+
 test('payment and admissions automations keep separate edit entry points', () => {
   const admissionEmailPath = path.join(
     __dirname,
