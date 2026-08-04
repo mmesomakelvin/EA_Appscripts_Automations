@@ -20,7 +20,11 @@ Fresh repository verification before this documentation update:
 - `Get-ChildItem Source -Filter *.js | ForEach-Object { node --check $_.FullName }`: all nine numbered JavaScript sources passed syntax validation.
 - `git diff --check`: passed with no whitespace errors.
 
-Documentation publication and clasp deployment evidence will be added after their commands complete. This implementation is not evidence of preview, TEST, non-sending setup, or LIVE activation. No campaign email has been sent as part of this repository release work.
+Documentation release result: commit `8ae6bce` (`Document September campaign operations`) was pushed successfully to `origin/agent/admissions-email-automation` (`10e9ea1..8ae6bce`).
+
+Clasp target verified from `.clasp.json`: `16LMmr9kRkZFP3e2YTLLC-lYhHlkIZ7ssTyUmYkJyfcjl1nvx2lS_cVeL`. `clasp.cmd status` listed nine numbered JavaScript source files and `Source/appsscript.json`, with no untracked files. `clasp.cmd push --force` completed successfully with `Pushed 10 files.` and listed those same ten files.
+
+This implementation is not evidence of preview, TEST, non-sending setup, or LIVE activation. No campaign email has been sent as part of this repository release work.
 
 ## Objective
 
