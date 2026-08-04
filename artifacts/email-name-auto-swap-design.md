@@ -2,7 +2,7 @@
 
 Date: 2026-08-04
 
-Status: Approved for specification review
+Status: Implemented and deployed; pending live verification
 
 ## Objective
 
@@ -86,6 +86,17 @@ The live check will use the visible reversed Application row:
 - after: `Email = MMESOMAKELVIN@GMAIL.COM`, `Name = MMESOMA`.
 
 With `Paid`, `87,500`, and `2026-07-28` present, the corrected row must create one Payment Status record showing a first payment of ₦87,500, an amount pending of ₦87,500, and `Partial Payment`.
+
+## Implementation Evidence
+
+- Strict correction helper commit: `632a8dc` (`Add safe Application identity correction`).
+- Trigger and backfill integration commit: `a9f8705` (`Integrate identity correction with payment sync`).
+- Git push: both implementation commits were pushed to `agent/repair-payment-status-migration` and are included in PR #2.
+- Automated verification on 2026-08-04: 41 tests passed with 0 failures.
+- Syntax verification: every JavaScript file under `Source/` passed `node --check`.
+- Clasp status: 8 Apps Script files tracked against the linked project.
+- Clasp deployment: `clasp.cmd push --force` reported `Pushed 8 files.`
+- Remaining acceptance step: verify the visible Application correction and resulting Payment Status record in the live spreadsheet.
 
 ## Out of Scope
 

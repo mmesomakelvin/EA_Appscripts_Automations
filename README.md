@@ -87,6 +87,19 @@ Payment Status columns are:
 
 Run `Automations > Payments > Sync Existing Payments` to import existing eligible Application rows. Running it again is safe: matching emails are updated, not duplicated.
 
+### Automatic Email and Name Correction
+
+The Application edit trigger safely corrects a row when the two identity values are clearly reversed:
+
+- `Email` contains a non-email value such as `MMESOMA`.
+- `Name` contains a valid email such as `MMESOMAKELVIN@GMAIL.COM`.
+
+After an edit to either identity column, the automation swaps only those two cells. If the corrected row is also `Paid` and has an amount and payment date/information, its Payment Status record is created or updated immediately.
+
+`Sync Existing Payments` applies the same correction to existing Application rows before payment validation. The completion message reports how many Email/Name pairs it corrected.
+
+The automation does not guess when the pattern is uncertain. It leaves a row unchanged when both cells contain emails, neither contains an email, either cell is blank, or Email is already valid.
+
 ### Visible Sync Button
 
 To add a visible button in Google Sheets:
@@ -104,7 +117,7 @@ The menu action and visible button run the same safe backfill function.
 node --test tests/*.test.js
 ```
 
-These tests cover eligibility, Naira amount parsing, full/partial classification, formulas, Email-first layouts, automatic edits, backfill, duplicate prevention, installment preservation, menus, admissions compatibility, and reminder totals.
+These tests cover eligibility, Naira amount parsing, full/partial classification, formulas, Email-first layouts, strict Email/Name correction, automatic edits, backfill, duplicate prevention, installment preservation, menus, admissions compatibility, and reminder totals.
 
 ## Payment Reminder Features
 
