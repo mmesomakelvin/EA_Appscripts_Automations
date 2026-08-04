@@ -79,11 +79,25 @@ class FakeRange {
     return this;
   }
 
+  setDataValidation(rule) {
+    for (let rowOffset = 0; rowOffset < this.numRows; rowOffset++) {
+      for (let columnOffset = 0; columnOffset < this.numColumns; columnOffset++) {
+        const row = this.row + rowOffset;
+        const column = this.column + columnOffset;
+        this.sheet.validationRules[`${columnLetter(column)}${row}`] = rule;
+      }
+    }
+    return this;
+  }
+
   setFontWeight() { return this; }
   setFontColor() { return this; }
   setBackground() { return this; }
   setNumberFormat() { return this; }
   setVerticalAlignment() { return this; }
+  setWrap() { return this; }
+  setFontFamily() { return this; }
+  setFontSize() { return this; }
 }
 
 class FakeSheet {
@@ -91,6 +105,7 @@ class FakeSheet {
     this.name = name;
     this.values = values.map((row) => row.slice());
     this.formulas = {};
+    this.validationRules = {};
     this.frozenRows = 0;
     this.maxColumns = Math.max(10, ...this.values.map((row) => row.length), 0);
     this.parent = null;
@@ -103,6 +118,11 @@ class FakeSheet {
   insertColumnsAfter(_afterPosition, howMany) { this.maxColumns += howMany; }
   setFrozenRows(count) { this.frozenRows = count; }
   setColumnWidth() {}
+  clear() {
+    this.values = [];
+    this.formulas = {};
+    return this;
+  }
 
   getLastRow() {
     for (let index = this.values.length - 1; index >= 0; index--) {

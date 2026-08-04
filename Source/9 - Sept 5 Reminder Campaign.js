@@ -281,3 +281,136 @@ function sept5CampaignDeserializeSchedule_(storedSchedule) {
     return { number: item.number, dueAt, isFinal: Boolean(item.isFinal) };
   });
 }
+
+function sept5CampaignResolveColumns_(headers) {
+  const definitions = [
+    ['email', 'Email'],
+    ['name', 'Name'],
+    ['assessment', 'Assessment Status'],
+    ['admission', 'Admission Status'],
+    ['payment', 'Payment Status'],
+    ['admissionEmailStatus', 'Admission Email Status'],
+    ['availability', SEPT5_CAMPAIGN_CONFIG.availabilityHeader],
+    ['reminderStatus', SEPT5_CAMPAIGN_CONFIG.statusHeader],
+  ];
+  const indexes = new Map();
+  headers.forEach((header, index) => {
+    const normalized = sept5CampaignNormalize_(header);
+    if (!indexes.has(normalized)) indexes.set(normalized, index);
+  });
+
+  const columns = {};
+  const missing = [];
+  definitions.forEach(([key, label]) => {
+    const index = indexes.get(sept5CampaignNormalize_(label));
+    if (typeof index === 'undefined') {
+      missing.push(label);
+    } else {
+      columns[key] = index;
+    }
+  });
+  if (missing.length > 0) {
+    throw new Error(`Missing required Application columns: ${missing.join(', ')}`);
+  }
+  return columns;
+}
+
+function sept5CampaignLooksLikeEmail_(value) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value == null ? '' : value).trim());
+}
+
+function sept5CampaignClassifyRow_(row, columns) {
+  if (!sept5CampaignLooksLikeEmail_(row[columns.email])) {
+    return { eligible: false, reason: 'invalid-email' };
+  }
+  if (sept5CampaignNormalize_(row[columns.assessment]) !== 'done') {
+    return { eligible: false, reason: 'assessment' };
+  }
+  if (sept5CampaignNormalize_(row[columns.admission]) !== 'admitted') {
+    return { eligible: false, reason: 'admission' };
+  }
+
+  const payment = sept5CampaignNormalize_(row[columns.payment]);
+  if (payment === 'paid') return { eligible: false, reason: 'paid' };
+  if (payment === 'partial') return { eligible: false, reason: 'partial' };
+  if (payment !== 'not paid') return { eligible: false, reason: 'payment-status' };
+
+  if (!String(row[columns.admissionEmailStatus] == null ? '' : row[columns.admissionEmailStatus]).trim()) {
+    return { eligible: false, reason: 'admission-email' };
+  }
+  if (sept5CampaignNormalize_(row[columns.availability]) === 'not attending') {
+    return { eligible: false, reason: 'not-attending' };
+  }
+  return { eligible: true, reason: 'eligible' };
+}
+
+function sept5CampaignBuildUniqueKey_(email, messageNumber) {
+  return `${sept5CampaignNormalize_(email)}|${SEPT5_CAMPAIGN_CONFIG.id}|${Number(messageNumber)}`;
+}
+
+function sept5CampaignEnsureApplicationControls_(sheet) {
+  const existingLastColumn = sheet.getLastColumn();
+  const headerWidth = Math.max(existingLastColumn, 1);
+  const headers = sheet.getRange(1, 1, 1, headerWidth).getValues()[0];
+  const additions = [
+    SEPT5_CAMPAIGN_CONFIG.availabilityHeader,
+    SEPT5_CAMPAIGN_CONFIG.statusHeader,
+  ].filter((label) => !headers.some(
+    (header) => sept5CampaignNormalize_(header) === sept5CampaignNormalize_(label)
+  ));
+
+  if (additions.length > 0) {
+    const firstNewColumn = existingLastColumn + 1;
+    const finalColumn = firstNewColumn + additions.length - 1;
+    if (sheet.getMaxColumns() < finalColumn) {
+      sheet.insertColumnsAfter(sheet.getMaxColumns(), finalColumn - sheet.getMaxColumns());
+    }
+    sheet.getRange(1, firstNewColumn, 1, additions.length)
+      .setValues([additions])
+      .setFontWeight('bold')
+      .setFontColor('#ffffff')
+      .setBackground('#2f6f58');
+  }
+
+  const resolvedHeaders = sheet.getRange(1, 1, 1, Math.max(sheet.getLastColumn(), 1)).getValues()[0];
+  const columns = sept5CampaignResolveColumns_(resolvedHeaders);
+  const dataRows = Math.max(sheet.getMaxRows() - 1, 1);
+  const availabilityRule = SpreadsheetApp.newDataValidation()
+    .requireValueInList(['Pending Response', 'Confirmed', 'Not Attending'], true)
+    .setAllowInvalid(false)
+    .build();
+  sheet.getRange(2, columns.availability + 1, dataRows, 1).setDataValidation(availabilityRule);
+  return columns;
+}
+
+function sept5CampaignEnsureLogSheet_(workbook) {
+  let sheet = workbook.getSheetByName(SEPT5_CAMPAIGN_CONFIG.logSheet);
+  if (!sheet) sheet = workbook.insertSheet(SEPT5_CAMPAIGN_CONFIG.logSheet);
+  const headers = [
+    'Unique Key', 'Email', 'Name', 'Campaign Email Number',
+    'Scheduled Date/Time', 'Actual Attempt Time', 'Result', 'Error',
+  ];
+  if (sheet.getMaxColumns() < headers.length) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), headers.length - sheet.getMaxColumns());
+  }
+  sheet.getRange(1, 1, 1, headers.length)
+    .setValues([headers])
+    .setFontWeight('bold')
+    .setFontColor('#ffffff')
+    .setBackground('#2f6f58');
+  sheet.setFrozenRows(1);
+  return sheet;
+}
+
+function sept5CampaignReadLogIndex_(logSheet) {
+  const index = new Map();
+  const lastRow = logSheet.getLastRow();
+  if (lastRow < 2) return index;
+  const rows = logSheet.getRange(2, 1, lastRow - 1, 8).getValues();
+  rows.forEach((row, offset) => {
+    const uniqueKey = String(row[0] == null ? '' : row[0]).trim();
+    if (!uniqueKey) return;
+    index.set(uniqueKey, { row: offset + 2, result: row[6] });
+  });
+  return index;
+}
