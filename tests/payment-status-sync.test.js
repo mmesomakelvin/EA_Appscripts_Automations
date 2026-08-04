@@ -114,7 +114,10 @@ test('updates by normalized email without duplicating or clearing later installm
 });
 
 test('writes pending and payment type formulas for the payment row', () => {
-  const sheet = new FakeSheet('Payment Status', [expectedHeaders, []]);
+  const sheet = new FakeSheet('Payment Status', [
+    expectedHeaders,
+    ['student@example.com', 'Student', '0801', 175000, 87500, '', '', '', '', 'July 7'],
+  ]);
 
   api.paymentStatusApplyCalculationFormulas_(sheet, 2);
 

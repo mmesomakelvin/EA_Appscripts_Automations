@@ -187,6 +187,25 @@ test('editing an installment restores the calculation formulas', () => {
   assert.equal(payment.formulas.I2, '=IF(SUM(E2:G2)>=D2,"Full Payment","Partial Payment")');
 });
 
+test('clearing a Payment Status record does not restore formulas on the empty row', () => {
+  const payment = new FakeSheet('Payment Status', [
+    paymentHeaders,
+    ['student@example.com', 'Student', '1', 175000, 87500, '', '', '', '', 'July 7'],
+  ]);
+  const workbook = new FakeWorkbook([payment]);
+  payment.getRange(2, 1, 1, paymentHeaders.length).clearContent();
+
+  const result = api.paymentStatusHandleEdit_(
+    editEvent(workbook, payment, 2, 1, 1, paymentHeaders.length)
+  );
+
+  assert.equal(result, null);
+  assert.equal(payment.readCell_(2, 8), '');
+  assert.equal(payment.readCell_(2, 9), '');
+  assert.equal(payment.formulas.H2, undefined);
+  assert.equal(payment.formulas.I2, undefined);
+});
+
 test('ignores unrelated sheets, header edits, and unrelated Application columns', () => {
   const application = new FakeSheet('Application sheet', [
     applicationHeaders,

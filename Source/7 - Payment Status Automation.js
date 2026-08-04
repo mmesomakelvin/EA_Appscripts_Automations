@@ -271,6 +271,15 @@ function paymentStatusEnsureSheet_(workbook) {
 }
 
 function paymentStatusApplyCalculationFormulas_(sheet, rowNumber) {
+  const identity = sheet.getRange(rowNumber, 1, 1, 2).getValues()[0];
+  if (
+    !paymentStatusLooksLikeEmail_(identity[0]) &&
+    !paymentStatusLooksLikeEmail_(identity[1])
+  ) {
+    sheet.getRange(rowNumber, 8, 1, 2).clearContent();
+    return;
+  }
+
   sheet.getRange(rowNumber, 8).setFormula(
     `=MAX(D${rowNumber}-SUM(E${rowNumber}:G${rowNumber}),0)`
   );
