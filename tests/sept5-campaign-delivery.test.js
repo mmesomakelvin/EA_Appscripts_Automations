@@ -145,6 +145,28 @@ function plain(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
+function failMatchingRangeWrite(sheet, shouldFail, errorMessage) {
+  const originalGetRange = sheet.getRange.bind(sheet);
+  sheet.getRange = (...args) => {
+    const range = originalGetRange(...args);
+    const originalSetValue = range.setValue.bind(range);
+    const originalSetValues = range.setValues.bind(range);
+    range.setValue = (value) => {
+      if (shouldFail({ method: 'setValue', row: args[0], column: args[1], value })) {
+        throw new Error(errorMessage);
+      }
+      return originalSetValue(value);
+    };
+    range.setValues = (values) => {
+      if (shouldFail({ method: 'setValues', row: args[0], column: args[1], value: values })) {
+        throw new Error(errorMessage);
+      }
+      return originalSetValues(values);
+    };
+    return range;
+  };
+}
+
 test('due selection returns only the current window and stops after September 5', () => {
   const runtime = createRuntime([]);
   const schedule = storedSchedule().map((item) => ({
@@ -286,6 +308,61 @@ test('a MailApp failure is terminal in both locations and blocks automatic retry
   assert.equal(log.readCell_(2, 8), 'Mailbox unavailable');
   assert.equal(runtime.application.readCell_(2, 8),
     'FAILED — Email 3 of 9 on 2026-08-11 10:30:00: Mailbox unavailable');
+});
+
+test('successful MailApp followed by a failed SENT log write stays SENDING and blocks retry', () => {
+  const runtime = createRuntime([
+    applicationRow({ email: 'log-write@example.com' }),
+  ], { quota: 11 });
+  const log = runtime.workbook.insertSheet('Sept 5 Campaign Log');
+  failMatchingRangeWrite(
+    log,
+    (write) => write.method === 'setValues' && write.column === 7 && write.value[0][0] === 'SENT',
+    'SENT log write failed'
+  );
+
+  assert.throws(
+    () => runtime.api.sept5CampaignRunDue_(runtime.workbook, activeState(), NOW),
+    /SENT log write failed/
+  );
+  assert.equal(runtime.mailCalls.length, 1);
+  assert.equal(log.readCell_(2, 7), 'SENDING');
+  assert.match(runtime.application.readCell_(2, 8), /^SENDING — Email 3 of 9 on /);
+
+  const retry = runtime.api.sept5CampaignRunDue_(runtime.workbook, activeState(), NOW);
+  assert.deepEqual(plain(retry), {
+    messageNumber: 3, sent: 0, failed: 0, skipped: 1, waitingForQuota: 0,
+  });
+  assert.equal(runtime.mailCalls.length, 1);
+  assert.equal(log.readCell_(2, 7), 'SENDING');
+});
+
+test('successful MailApp and SENT log followed by a failed Application write stays SENT and blocks retry', () => {
+  const runtime = createRuntime([
+    applicationRow({ email: 'application-write@example.com' }),
+  ], { quota: 11 });
+  failMatchingRangeWrite(
+    runtime.application,
+    (write) => write.method === 'setValue' && write.column === 8
+      && /^ACTIVE — Email 3 of 9 sent on /.test(write.value),
+    'Application success write failed'
+  );
+
+  assert.throws(
+    () => runtime.api.sept5CampaignRunDue_(runtime.workbook, activeState(), NOW),
+    /Application success write failed/
+  );
+  const log = runtime.workbook.getSheetByName('Sept 5 Campaign Log');
+  assert.equal(runtime.mailCalls.length, 1);
+  assert.equal(log.readCell_(2, 7), 'SENT');
+  assert.match(runtime.application.readCell_(2, 8), /^SENDING — Email 3 of 9 on /);
+
+  const retry = runtime.api.sept5CampaignRunDue_(runtime.workbook, activeState(), NOW);
+  assert.deepEqual(plain(retry), {
+    messageNumber: 3, sent: 0, failed: 0, skipped: 1, waitingForQuota: 0,
+  });
+  assert.equal(runtime.mailCalls.length, 1);
+  assert.equal(log.readCell_(2, 7), 'SENT');
 });
 
 test('normalized SENDING, SENT, and FAILED keys all block delivery', () => {

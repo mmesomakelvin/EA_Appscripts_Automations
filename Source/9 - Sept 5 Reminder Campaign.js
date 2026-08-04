@@ -632,12 +632,6 @@ function sept5CampaignSendOne_(applicationSheet, logSheet, rowNumber, columns, r
       body: rendered.body,
       htmlBody: rendered.htmlBody,
     });
-    logSheet.getRange(logRow, 7, 1, 2).setValues([['SENT', '']]);
-    const completion = dueItem.number === 9 ? 'COMPLETED' : 'ACTIVE';
-    applicationSheet.getRange(rowNumber, columns.reminderStatus + 1).setValue(
-      `${completion} — Email ${dueItem.number} of 9 sent on ${attemptTimestamp}`
-    );
-    return { result: 'SENT', logRow, uniqueKey };
   } catch (err) {
     const errorMessage = err && err.message ? err.message : String(err);
     logSheet.getRange(logRow, 7, 1, 2).setValues([['FAILED', errorMessage]]);
@@ -646,6 +640,13 @@ function sept5CampaignSendOne_(applicationSheet, logSheet, rowNumber, columns, r
     );
     return { result: 'FAILED', logRow, uniqueKey };
   }
+
+  logSheet.getRange(logRow, 7, 1, 2).setValues([['SENT', '']]);
+  const completion = dueItem.number === 9 ? 'COMPLETED' : 'ACTIVE';
+  applicationSheet.getRange(rowNumber, columns.reminderStatus + 1).setValue(
+    `${completion} — Email ${dueItem.number} of 9 sent on ${attemptTimestamp}`
+  );
+  return { result: 'SENT', logRow, uniqueKey };
 }
 
 function sept5CampaignRunDue_(workbook, state, now) {
