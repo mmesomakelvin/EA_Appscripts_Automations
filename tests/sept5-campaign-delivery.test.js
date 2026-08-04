@@ -12,6 +12,9 @@ const deliveryExports = `({
   sept5CampaignSendOne_: typeof sept5CampaignSendOne_ === 'undefined' ? undefined : sept5CampaignSendOne_,
   sept5CampaignRunWithDocumentLock_: typeof sept5CampaignRunWithDocumentLock_ === 'undefined' ? undefined : sept5CampaignRunWithDocumentLock_,
   sept5CampaignHourlyTrigger: typeof sept5CampaignHourlyTrigger === 'undefined' ? undefined : sept5CampaignHourlyTrigger,
+  activateLiveSept5Campaign: typeof activateLiveSept5Campaign === 'undefined' ? undefined : activateLiveSept5Campaign,
+  pauseSept5Campaign: typeof pauseSept5Campaign === 'undefined' ? undefined : pauseSept5Campaign,
+  runDueSept5CampaignEmails: typeof runDueSept5CampaignEmails === 'undefined' ? undefined : runDueSept5CampaignEmails,
 })`;
 
 const APPLICATION_HEADERS = [
@@ -62,6 +65,7 @@ function activeState(overrides = {}) {
 
 function formattedTimestamp(date) {
   const known = new Map([
+    [new Date('2026-08-04T09:00:00.000Z').getTime(), '2026-08-04 10:00:00'],
     [NOW.getTime(), '2026-08-11 10:30:00'],
     [EMAIL_3_DUE.getTime(), '2026-08-10 09:00:00'],
     [EMAIL_4_DUE.getTime(), '2026-08-13 12:00:00'],
@@ -81,10 +85,23 @@ function createRuntime(rows, options = {}) {
   };
   let flushes = 0;
   let openedWorkbookId = null;
+  const uiAlerts = [];
+  const ui = {
+    Button: { YES: 'YES', NO: 'NO' },
+    ButtonSet: { YES_NO: 'YES_NO' },
+    alert(title, message, buttonSet) {
+      if (options.activity) options.activity.push('alert');
+      uiAlerts.push({ title, message, buttonSet });
+      if (options.onAlert) options.onAlert({ title, message, buttonSet, uiAlerts });
+      return options.confirmButton || 'YES';
+    },
+  };
 
   const globals = {
     SpreadsheetApp: {
       flush() { flushes += 1; },
+      getActiveSpreadsheet: () => workbook,
+      getUi: () => ui,
       openById(workbookId) {
         openedWorkbookId = workbookId;
         return workbook;
@@ -110,8 +127,14 @@ function createRuntime(rows, options = {}) {
     },
     LockService: {
       getDocumentLock: () => ({
-        waitLock(milliseconds) { lockActivity.waits.push(milliseconds); },
-        releaseLock() { lockActivity.releases += 1; },
+        waitLock(milliseconds) {
+          lockActivity.waits.push(milliseconds);
+          if (options.activity) options.activity.push('wait');
+        },
+        releaseLock() {
+          lockActivity.releases += 1;
+          if (options.activity) options.activity.push('release');
+        },
       }),
     },
     PropertiesService: {
@@ -122,7 +145,7 @@ function createRuntime(rows, options = {}) {
     },
     Utilities: {
       formatDate: (date) => formattedTimestamp(date),
-      parseDate: (value) => new Date(value.replace(' ', 'T') + 'Z'),
+      parseDate: (value) => new Date(new Date(value.replace(' ', 'T') + 'Z').getTime() - 60 * 60 * 1000),
     },
   };
 
@@ -136,9 +159,14 @@ function createRuntime(rows, options = {}) {
     sendSnapshots,
     lockActivity,
     properties,
+    uiAlerts,
     getFlushes: () => flushes,
     getOpenedWorkbookId: () => openedWorkbookId,
   };
+}
+
+function inactiveState() {
+  return activeState({ active: false, activationIso: '', schedule: [] });
 }
 
 function plain(value) {
@@ -447,4 +475,185 @@ test('hourly trigger stays non-sending while paused and opens the stored workboo
   assert.equal(active.mailCalls.length, 1);
   assert.deepEqual(active.lockActivity.waits, [30000]);
   assert.equal(active.lockActivity.releases, 1);
+});
+
+test('activate cancellation preserves inactive state and sends nothing', () => {
+  class FixedDate extends Date {
+    constructor(value) {
+      super(value == null ? NOW.getTime() : value);
+    }
+  }
+  const originalState = inactiveState();
+  const runtime = createRuntime([
+    applicationRow({ email: 'one@example.com' }),
+    applicationRow({ email: 'two@example.com' }),
+  ], { state: originalState, confirmButton: 'NO', Date: FixedDate, quota: 12 });
+
+  const result = runtime.api.activateLiveSept5Campaign();
+
+  assert.equal(result, null);
+  assert.deepEqual(JSON.parse(runtime.properties.SEPT5_CAMPAIGN_STATE), originalState);
+  assert.equal(runtime.mailCalls.length, 0);
+  assert.deepEqual(runtime.lockActivity, { waits: [], releases: 0 });
+  assert.equal(runtime.uiAlerts.length, 1);
+  assert.match(runtime.uiAlerts[0].message, /2 current eligible rows/);
+  assert.match(runtime.uiAlerts[0].message, /Are you joining us on September 5\?/);
+  assert.equal(runtime.uiAlerts[0].buttonSet, 'YES_NO');
+});
+
+test('activate stores the exact global schedule, sends Email 1 once, and does not duplicate it', () => {
+  const activationAt = new Date('2026-08-04T09:00:00.000Z');
+  class FixedDate extends Date {
+    constructor(value) {
+      super(value == null ? activationAt.getTime() : value);
+    }
+  }
+  const runtime = createRuntime([
+    applicationRow({ email: 'one@example.com', name: 'One' }),
+    applicationRow({ email: 'two@example.com', name: 'Two' }),
+    applicationRow({ email: 'three@example.com', name: 'Three' }),
+    applicationRow({ email: 'four@example.com', name: 'Four' }),
+    applicationRow({ email: 'paid@example.com', payment: 'Paid' }),
+  ], { state: inactiveState(), Date: FixedDate, quota: 14 });
+
+  const first = runtime.api.activateLiveSept5Campaign();
+  const storedAfterFirst = JSON.parse(runtime.properties.SEPT5_CAMPAIGN_STATE);
+  const second = runtime.api.activateLiveSept5Campaign();
+
+  assert.deepEqual(plain(first), {
+    messageNumber: 1, sent: 4, failed: 0, skipped: 1, waitingForQuota: 0,
+  });
+  assert.deepEqual(storedAfterFirst, {
+    campaignId: 'sept-5-2026',
+    workbookId: 'workbook-123',
+    active: true,
+    activationIso: '2026-08-04T09:00:00.000Z',
+    schedule: [
+      { number: 1, dueIso: '2026-08-04T09:00:00.000Z', isFinal: false },
+      { number: 2, dueIso: '2026-08-07T11:00:00.000Z', isFinal: false },
+      { number: 3, dueIso: '2026-08-10T08:00:00.000Z', isFinal: false },
+      { number: 4, dueIso: '2026-08-13T11:00:00.000Z', isFinal: false },
+      { number: 5, dueIso: '2026-08-16T08:00:00.000Z', isFinal: false },
+      { number: 6, dueIso: '2026-08-19T11:00:00.000Z', isFinal: false },
+      { number: 7, dueIso: '2026-08-22T08:00:00.000Z', isFinal: false },
+      { number: 8, dueIso: '2026-08-25T11:00:00.000Z', isFinal: false },
+      { number: 9, dueIso: '2026-09-05T08:00:00.000Z', isFinal: true },
+    ],
+  });
+  assert.deepEqual(plain(second), {
+    messageNumber: 1, sent: 0, failed: 0, skipped: 5, waitingForQuota: 0,
+  });
+  assert.deepEqual(JSON.parse(runtime.properties.SEPT5_CAMPAIGN_STATE), storedAfterFirst);
+  assert.equal(runtime.mailCalls.length, 4);
+  assert.deepEqual(new Set(runtime.mailCalls.map((message) => message.subject)),
+    new Set(['Are you joining us on September 5?']));
+  assert.deepEqual(runtime.lockActivity, { waits: [30000, 30000], releases: 2 });
+});
+
+test('activate rejects dates after September 5 without changing state or sending', () => {
+  const afterCampaign = new Date('2026-09-06T00:00:00.000Z');
+  class FixedDate extends Date {
+    constructor(value) {
+      super(value == null ? afterCampaign.getTime() : value);
+    }
+  }
+  const originalState = inactiveState();
+  const runtime = createRuntime([
+    applicationRow({ email: 'late@example.com' }),
+  ], { state: originalState, Date: FixedDate, quota: 11 });
+
+  const result = runtime.api.activateLiveSept5Campaign();
+
+  assert.equal(result, null);
+  assert.deepEqual(JSON.parse(runtime.properties.SEPT5_CAMPAIGN_STATE), originalState);
+  assert.equal(runtime.mailCalls.length, 0);
+  assert.match(runtime.uiAlerts.at(-1).message, /after September 5, 2026/i);
+});
+
+test('activate confirmation crossing the September 5 cutoff changes no state and sends nothing', () => {
+  let currentNow = new Date('2026-09-05T22:59:00.000Z');
+  const activity = [];
+  class MutableDate extends Date {
+    constructor(value) {
+      super(value == null ? currentNow.getTime() : value);
+    }
+  }
+  const originalState = inactiveState();
+  const runtime = createRuntime([
+    applicationRow({ email: 'deadline@example.com' }),
+  ], {
+    state: originalState,
+    Date: MutableDate,
+    quota: 11,
+    activity,
+    onAlert({ uiAlerts }) {
+      if (uiAlerts.length === 1) currentNow = new Date('2026-09-05T23:01:00.000Z');
+    },
+  });
+
+  const result = runtime.api.activateLiveSept5Campaign();
+
+  assert.equal(result, null);
+  assert.deepEqual(JSON.parse(runtime.properties.SEPT5_CAMPAIGN_STATE), originalState);
+  assert.equal(runtime.mailCalls.length, 0);
+  assert.match(runtime.uiAlerts.at(-1).message, /after September 5, 2026/i);
+  assert.deepEqual(activity, ['alert', 'wait', 'release', 'alert']);
+});
+
+test('pause blocks hourly and manual sends while preserving history, then activate resumes only the current due email', () => {
+  let currentNow = new Date('2026-08-04T09:00:00.000Z');
+  class MutableDate extends Date {
+    constructor(value) {
+      super(value == null ? currentNow.getTime() : value);
+    }
+  }
+  const runtime = createRuntime([
+    applicationRow({ email: 'resume@example.com' }),
+  ], { state: inactiveState(), Date: MutableDate, quota: 11 });
+
+  assert.equal(runtime.api.activateLiveSept5Campaign().messageNumber, 1);
+  const originalSchedule = JSON.parse(runtime.properties.SEPT5_CAMPAIGN_STATE).schedule;
+  const logAfterEmailOne = runtime.workbook.getSheetByName('Sept 5 Campaign Log').values.map((row) => [...row]);
+
+  const paused = runtime.api.pauseSept5Campaign();
+  const pausedState = JSON.parse(runtime.properties.SEPT5_CAMPAIGN_STATE);
+  const pausedManual = runtime.api.runDueSept5CampaignEmails();
+  const pausedHourly = runtime.api.sept5CampaignHourlyTrigger();
+
+  assert.deepEqual(plain(paused), { active: false });
+  assert.equal(pausedState.active, false);
+  assert.equal(pausedState.activationIso, '2026-08-04T09:00:00.000Z');
+  assert.deepEqual(pausedState.schedule, originalSchedule);
+  assert.equal(runtime.application.readCell_(2, 8), 'STOPPED — Campaign paused');
+  assert.deepEqual(plain(pausedManual), {
+    messageNumber: null, sent: 0, failed: 0, skipped: 0, waitingForQuota: 0,
+  });
+  assert.deepEqual(plain(pausedHourly), plain(pausedManual));
+  assert.equal(runtime.mailCalls.length, 1);
+  assert.deepEqual(runtime.workbook.getSheetByName('Sept 5 Campaign Log').values, logAfterEmailOne);
+
+  currentNow = new Date('2026-08-11T09:30:00.000Z');
+  const resumed = runtime.api.activateLiveSept5Campaign();
+  const duplicateManual = runtime.api.runDueSept5CampaignEmails();
+  const duplicateHourly = runtime.api.sept5CampaignHourlyTrigger();
+  const resumedState = JSON.parse(runtime.properties.SEPT5_CAMPAIGN_STATE);
+
+  assert.deepEqual(plain(resumed), {
+    messageNumber: 3, sent: 1, failed: 0, skipped: 0, waitingForQuota: 0,
+  });
+  assert.equal(resumedState.activationIso, '2026-08-04T09:00:00.000Z');
+  assert.deepEqual(resumedState.schedule, originalSchedule);
+  assert.deepEqual(runtime.mailCalls.map((message) => message.subject), [
+    'Are you joining us on September 5?',
+    'Turn Excel into a powerful career skill',
+  ]);
+  assert.deepEqual(plain(duplicateManual), {
+    messageNumber: 3, sent: 0, failed: 0, skipped: 1, waitingForQuota: 0,
+  });
+  assert.deepEqual(plain(duplicateHourly), plain(duplicateManual));
+  assert.equal(runtime.mailCalls.length, 2);
+  assert.equal(runtime.workbook.getSheetByName('Sept 5 Campaign Log').getLastRow(), 3);
+  assert.match(runtime.uiAlerts[1].message, /1 current eligible rows/);
+  assert.match(runtime.uiAlerts[1].message, /Email 1 subject: Are you joining us on September 5\?/);
+  assert.doesNotMatch(runtime.uiAlerts[1].message, /receive LIVE Email 1 immediately/);
 });

@@ -650,13 +650,7 @@ function sept5CampaignSendOne_(applicationSheet, logSheet, rowNumber, columns, r
 }
 
 function sept5CampaignRunDue_(workbook, state, now) {
-  const summary = {
-    messageNumber: null,
-    sent: 0,
-    failed: 0,
-    skipped: 0,
-    waitingForQuota: 0,
-  };
+  const summary = sept5CampaignEmptyRunSummary_();
   if (!state || !state.active) return summary;
 
   const storedSchedule = Array.isArray(state.schedule) ? state.schedule : [];
@@ -736,6 +730,16 @@ function sept5CampaignRunDue_(workbook, state, now) {
   return summary;
 }
 
+function sept5CampaignEmptyRunSummary_() {
+  return {
+    messageNumber: null,
+    sent: 0,
+    failed: 0,
+    skipped: 0,
+    waitingForQuota: 0,
+  };
+}
+
 function sept5CampaignRunWithDocumentLock_(callback) {
   const lock = LockService.getDocumentLock();
   lock.waitLock(30000);
@@ -749,16 +753,165 @@ function sept5CampaignRunWithDocumentLock_(callback) {
 function sept5CampaignHourlyTrigger() {
   return sept5CampaignRunWithDocumentLock_(() => {
     const state = sept5CampaignReadState_();
-    if (!state.active) {
-      return {
-        messageNumber: null,
-        sent: 0,
-        failed: 0,
-        skipped: 0,
-        waitingForQuota: 0,
-      };
-    }
+    if (!state.active) return sept5CampaignEmptyRunSummary_();
     const workbook = SpreadsheetApp.openById(state.workbookId);
     return sept5CampaignRunDue_(workbook, state, new Date());
   });
+}
+
+function sept5CampaignSerializeSchedule_(schedule) {
+  return schedule.map((item) => ({
+    number: Number(item.number),
+    dueIso: item.dueAt.toISOString(),
+    isFinal: Boolean(item.isFinal),
+  }));
+}
+
+function activateLiveSept5Campaign() {
+  const ui = SpreadsheetApp.getUi();
+  const finalCutoffAt = new Date(SEPT5_CAMPAIGN_CONFIG.finalCutoffIso);
+  if (new Date().getTime() >= finalCutoffAt.getTime()) {
+    ui.alert(
+      'Activate LIVE Sept 5 Campaign',
+      'The Sept 5 campaign cannot be activated after September 5, 2026. No state was changed.',
+      ui.ButtonSet.YES_NO
+    );
+    return null;
+  }
+
+  const workbook = SpreadsheetApp.getActiveSpreadsheet();
+  const applicationSheet = workbook.getSheetByName(SEPT5_CAMPAIGN_CONFIG.applicationSheet);
+  if (!applicationSheet) {
+    throw new Error(`Missing required sheet: ${SEPT5_CAMPAIGN_CONFIG.applicationSheet}`);
+  }
+  const headers = applicationSheet.getRange(
+    1, 1, 1, Math.max(applicationSheet.getLastColumn(), 1)
+  ).getValues()[0];
+  const columns = sept5CampaignResolveColumns_(headers);
+  const eligible = sept5CampaignCountEligible_(applicationSheet, columns);
+  const emailOneSubject = sept5CampaignRenderTemplate_(1, '').subject;
+  const response = ui.alert(
+    'Activate LIVE Sept 5 Campaign',
+    `${eligible} current eligible rows are currently in scope for LIVE campaign delivery.\n\n` +
+      `Email 1 subject: ${emailOneSubject}\n\n` +
+      'The shared scheduler will send only the current due message. Continue?',
+    ui.ButtonSet.YES_NO
+  );
+  if (response !== ui.Button.YES) return null;
+
+  const outcome = sept5CampaignRunWithDocumentLock_(() => {
+    const confirmedAt = new Date();
+    if (confirmedAt.getTime() >= finalCutoffAt.getTime()) {
+      return { lateActivationRejected: true };
+    }
+    const stored = sept5CampaignReadState_();
+    const firstActivation = !stored.activationIso;
+    const state = Object.assign({}, stored, {
+      campaignId: SEPT5_CAMPAIGN_CONFIG.id,
+      workbookId: workbook.getId(),
+      active: true,
+      activationIso: firstActivation ? confirmedAt.toISOString() : stored.activationIso,
+      schedule: firstActivation
+        ? sept5CampaignSerializeSchedule_(sept5CampaignBuildSchedule_(confirmedAt))
+        : stored.schedule,
+    });
+    sept5CampaignWriteState_(state);
+    return sept5CampaignRunDue_(workbook, state, confirmedAt);
+  });
+  if (outcome && outcome.lateActivationRejected) {
+    ui.alert(
+      'Activate LIVE Sept 5 Campaign',
+      'The Sept 5 campaign cannot be activated after September 5, 2026. No state was changed.',
+      ui.ButtonSet.YES_NO
+    );
+    return null;
+  }
+  return outcome;
+}
+
+function sept5CampaignMarkPausedRows_(applicationSheet) {
+  const lastRow = applicationSheet.getLastRow();
+  if (lastRow < 2) return 0;
+  const headers = applicationSheet.getRange(
+    1, 1, 1, Math.max(applicationSheet.getLastColumn(), 1)
+  ).getValues()[0];
+  const columns = sept5CampaignResolveColumns_(headers);
+  let updated = 0;
+  for (let rowNumber = 2; rowNumber <= lastRow; rowNumber += 1) {
+    const row = applicationSheet.getRange(
+      rowNumber, 1, 1, applicationSheet.getLastColumn()
+    ).getValues()[0];
+    const classification = sept5CampaignClassifyRow_(row, columns);
+    let status = '';
+    if (classification.reason === 'paid') status = 'STOPPED — Paid';
+    if (classification.reason === 'not-attending') status = 'STOPPED — Not attending';
+    if (classification.eligible) status = 'STOPPED — Campaign paused';
+    if (!status) continue;
+    applicationSheet.getRange(rowNumber, columns.reminderStatus + 1).setValue(status);
+    updated += 1;
+  }
+  return updated;
+}
+
+function pauseSept5Campaign() {
+  return sept5CampaignRunWithDocumentLock_(() => {
+    const workbook = SpreadsheetApp.getActiveSpreadsheet();
+    const applicationSheet = workbook.getSheetByName(SEPT5_CAMPAIGN_CONFIG.applicationSheet);
+    if (!applicationSheet) {
+      throw new Error(`Missing required sheet: ${SEPT5_CAMPAIGN_CONFIG.applicationSheet}`);
+    }
+    const state = Object.assign({}, sept5CampaignReadState_(), { active: false });
+    sept5CampaignWriteState_(state);
+    sept5CampaignMarkPausedRows_(applicationSheet);
+    return { active: false };
+  });
+}
+
+function runDueSept5CampaignEmails() {
+  return sept5CampaignRunWithDocumentLock_(() => {
+    const state = sept5CampaignReadState_();
+    if (!state.active) return sept5CampaignEmptyRunSummary_();
+    const workbook = SpreadsheetApp.getActiveSpreadsheet();
+    return sept5CampaignRunDue_(workbook, state, new Date());
+  });
+}
+
+function sept5CampaignStatusForEditedRow_(row, columns) {
+  const payment = sept5CampaignNormalize_(row[columns.payment]);
+  const availability = sept5CampaignNormalize_(row[columns.availability]);
+  if (availability === 'not attending') return 'STOPPED — Not attending';
+  if (payment === 'paid') return 'STOPPED — Paid';
+  if (payment === 'not paid' && ['confirmed', 'pending response'].includes(availability)) {
+    return 'ACTIVE — Awaiting next scheduled email';
+  }
+  return null;
+}
+
+function sept5CampaignEditTrigger(event) {
+  if (!event || !event.range) return null;
+  const range = event.range;
+  const sheet = range.getSheet();
+  if (!sheet || sheet.getName() !== SEPT5_CAMPAIGN_CONFIG.applicationSheet) return null;
+
+  const headers = sheet.getRange(
+    1, 1, 1, Math.max(sheet.getLastColumn(), 1)
+  ).getValues()[0];
+  const columns = sept5CampaignResolveColumns_(headers);
+  const firstColumn = range.getColumn();
+  const lastColumn = firstColumn + range.getNumColumns() - 1;
+  const watchedColumns = [columns.payment + 1, columns.availability + 1];
+  if (!watchedColumns.some((column) => column >= firstColumn && column <= lastColumn)) return null;
+
+  const firstRow = Math.max(range.getRow(), 2);
+  const lastRow = range.getRow() + range.getNumRows() - 1;
+  if (firstRow > lastRow) return null;
+  let updated = 0;
+  for (let rowNumber = firstRow; rowNumber <= lastRow; rowNumber += 1) {
+    const row = sheet.getRange(rowNumber, 1, 1, sheet.getLastColumn()).getValues()[0];
+    const status = sept5CampaignStatusForEditedRow_(row, columns);
+    if (status == null) continue;
+    sheet.getRange(rowNumber, columns.reminderStatus + 1).setValue(status);
+    updated += 1;
+  }
+  return { updated };
 }

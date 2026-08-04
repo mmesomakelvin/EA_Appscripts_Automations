@@ -235,3 +235,83 @@ test('paused setup is idempotent, creates only campaign triggers, and stores ina
   assert.equal(runtime.triggers.filter((trigger) => trigger.handler === 'sept5CampaignHourlyTrigger').length, 1);
   assert.equal(runtime.triggers.filter((trigger) => trigger.handler === 'sept5CampaignEditTrigger').length, 1);
 });
+
+function createEditRuntime(rows) {
+  const application = new FakeSheet('Application sheet', [
+    APPLICATION_HEADERS,
+    ...rows.map(toApplicationValues),
+  ]);
+  const unrelated = new FakeSheet('Other sheet', [['Payment Status'], ['Paid']]);
+  const workbook = new FakeWorkbook([application, unrelated]);
+  const mailCalls = [];
+  const { exports: operators } = loadAppsScript(sourcePath, `({
+    sept5CampaignEditTrigger: typeof sept5CampaignEditTrigger === 'undefined'
+      ? undefined : sept5CampaignEditTrigger,
+  })`, {
+    MailApp: { sendEmail(message) { mailCalls.push(message); } },
+  });
+  return { operators, application, unrelated, workbook, mailCalls };
+}
+
+test('availability edit updates only pasted data rows with current STOPPED or ACTIVE status', () => {
+  const runtime = createEditRuntime([
+    validApplicationRow({ availability: 'Not Attending', reminder: 'old-one' }),
+    validApplicationRow({ email: 'paid@example.com', payment: 'Paid', reminder: 'old-two' }),
+    validApplicationRow({ email: 'confirmed@example.com', availability: 'Confirmed', reminder: 'old-three' }),
+    validApplicationRow({ email: 'pending@example.com', availability: 'Pending Response', reminder: 'old-four' }),
+    validApplicationRow({ email: 'untouched@example.com', availability: 'Confirmed', reminder: 'keep-me' }),
+  ]);
+
+  const result = runtime.operators.sept5CampaignEditTrigger({
+    range: runtime.application.getRange(2, 7, 4, 1),
+  });
+
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { updated: 4 });
+  assert.deepEqual(runtime.application.getRange(2, 8, 5, 1).getValues().flat(), [
+    'STOPPED — Not attending',
+    'STOPPED — Paid',
+    'ACTIVE — Awaiting next scheduled email',
+    'ACTIVE — Awaiting next scheduled email',
+    'keep-me',
+  ]);
+  assert.equal(runtime.mailCalls.length, 0);
+});
+
+test('Payment Status edit updates only the edited data rows and never sends', () => {
+  const runtime = createEditRuntime([
+    validApplicationRow({ payment: 'Paid', reminder: 'old-paid' }),
+    validApplicationRow({ email: 'resume@example.com', availability: 'Confirmed', reminder: 'old-resume' }),
+    validApplicationRow({ email: 'blank@example.com', availability: '', reminder: 'keep-me' }),
+  ]);
+
+  const result = runtime.operators.sept5CampaignEditTrigger({
+    range: runtime.application.getRange(2, 5, 3, 1),
+  });
+
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { updated: 2 });
+  assert.deepEqual(runtime.application.getRange(2, 8, 3, 1).getValues().flat(), [
+    'STOPPED — Paid',
+    'ACTIVE — Awaiting next scheduled email',
+    'keep-me',
+  ]);
+  assert.equal(runtime.mailCalls.length, 0);
+});
+
+test('availability edit ignores header, unrelated column, unrelated sheet, and missing events', () => {
+  const runtime = createEditRuntime([
+    validApplicationRow({ availability: 'Confirmed', reminder: 'keep-me' }),
+  ]);
+
+  assert.equal(runtime.operators.sept5CampaignEditTrigger(null), null);
+  assert.equal(runtime.operators.sept5CampaignEditTrigger({
+    range: runtime.application.getRange(1, 7),
+  }), null);
+  assert.equal(runtime.operators.sept5CampaignEditTrigger({
+    range: runtime.application.getRange(2, 2),
+  }), null);
+  assert.equal(runtime.operators.sept5CampaignEditTrigger({
+    range: runtime.unrelated.getRange(2, 1),
+  }), null);
+  assert.equal(runtime.application.readCell_(2, 8), 'keep-me');
+  assert.equal(runtime.mailCalls.length, 0);
+});
