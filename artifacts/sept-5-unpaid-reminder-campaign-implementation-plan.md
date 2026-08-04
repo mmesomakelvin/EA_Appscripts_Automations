@@ -17,12 +17,13 @@
 - Emails 1–8 use one cohort-wide calendar beginning at LIVE activation; new students join the next future message without backfill.
 - Emails 2–8 are three calendar days apart and alternate noon, 9 a.m., noon, 9 a.m. in `Africa/Lagos`.
 - Ordinary messages due on or after September 5, 2026 are omitted.
-- Email 9 is due September 5, 2026 at 9 a.m. and nothing sends afterward.
+- Email 9 is due September 5, 2026 at 9 a.m. and may send only before the 10 a.m. program start.
+- At or after `2026-09-05T09:00:00.000Z` (10:00 a.m. Africa/Lagos), activation and every campaign send path are blocked.
 - Every assembled email must contain exactly: `Make payment using the account details below to secure your spot, and send us a copy of the receipt once payment is made.`
 - Every email includes the ₦87,500 installment, ₦175,000 full fee, Zenith Bank, account 1310251311, EduBridge Academy International Limited, YES/NO availability request, and 09034569802.
 - No fabricated testimonial, salary, employment guarantee, or numeric scarcity claim.
 - Preview, TEST, and setup send no live student email and create no live delivery-attempt rows; setup may create the empty Campaign Log header.
-- LIVE activation requires confirmation and sends Email 1 immediately exactly once.
+- LIVE activation requires confirmation. A first activation before Email 9 is due sends Email 1 immediately exactly once; a first activation from 9:00 a.m. until before 10:00 a.m. on September 5 sends only Email 9; activation at or after 10:00 a.m. is rejected without state change.
 - Use normalized email plus campaign ID plus message number as the duplicate key.
 - Write SENDING before MailApp, then SENT or FAILED; SENDING and FAILED block automatic retry.
 - Preserve 10 recipients from `MailApp.getRemainingDailyQuota()` for other automations.
@@ -264,6 +265,7 @@ const SEPT5_CAMPAIGN_CONFIG = {
   statusHeader: 'Sept 5 Reminder Status',
   timeZone: 'Africa/Lagos',
   finalSendIso: '2026-09-05T08:00:00.000Z',
+  programStartIso: '2026-09-05T09:00:00.000Z',
   quotaReserve: 10,
   initialInstallment: '₦87,500',
   fullFee: '₦175,000',
@@ -503,7 +505,7 @@ Layman checkpoint: the operator can inspect and test all nine emails and prepare
 
 - [ ] **Step 1: Write failing due-selection tests**
 
-Assert before activation returns null, the interval after Email 3 but before Email 4 selects only Email 3, missing Email 2 is not backfilled, September 5 selects only Email 9, and September 6 returns null.
+Assert before activation returns null, the interval after Email 3 but before Email 4 selects only Email 3, missing Email 2 is not backfilled, September 5 from 9:00 a.m. until before 10:00 a.m. selects only Email 9, and 10:00 a.m. or later returns null.
 
 - [ ] **Step 2: Write failing successful-batch tests**
 
@@ -540,7 +542,7 @@ Expected: FAIL because LIVE delivery helpers do not exist.
 
 - [ ] **Step 5: Implement due selection and locked batch processing**
 
-Select the greatest schedule item whose dueAt is at or before now and whose successor is still future; this naturally skips earlier missed messages. Return null after the final send cutoff. Re-read each row immediately before sending.
+Select the greatest schedule item whose dueAt is at or before now and whose successor is still future; this naturally skips earlier missed messages. Return null at or after `SEPT5_CAMPAIGN_CONFIG.programStartIso`. Re-read each row immediately before sending, then recheck the current clock against `programStartIso` immediately before MailApp so a long batch cannot cross the hard cutoff.
 
 Compute capacity as:
 
@@ -555,7 +557,7 @@ Process in Application row order. Quota-wait rows receive no log attempt key.
 
 - [ ] **Step 6: Implement durable send transitions**
 
-Before MailApp, append or update one log row with SENDING, write Application SENDING, and call `SpreadsheetApp.flush()`. On success update the same log row to SENT and Application to `ACTIVE — Email <n> of 9 sent on <timestamp>` or COMPLETED for Email 9. On exception update both to FAILED and do not throw out of the batch loop.
+Before MailApp, append or update one log row with SENDING, write Application SENDING, and call `SpreadsheetApp.flush()`. Catch only a `MailApp.sendEmail` exception and update both locations to FAILED without throwing out of the batch loop. After MailApp returns successfully, update the same log row to SENT and then Application to `ACTIVE — Email <n> of 9 sent on <timestamp>` or COMPLETED for Email 9. A post-send SENT-log failure must leave durable SENDING; a later Application-write failure must leave durable SENT. Neither post-send persistence failure may be converted to FAILED.
 
 Use one lock:
 
@@ -606,7 +608,7 @@ Layman checkpoint: the send engine exists and is protected, but setup leaves it 
 
 - [ ] **Step 1: Write failing activation tests**
 
-Assert cancellation changes no state and sends nothing. Confirmed activation with four eligible rows stores active state and the exact schedule, then calls the due runner once so Email 1 sends four times. Repeating activation does not duplicate Email 1 because its keys already exist.
+Assert cancellation changes no state and sends nothing. Confirmed activation with four eligible rows stores active state and the exact schedule, then calls the due runner once so Email 1 sends four times. Repeating activation does not duplicate Email 1 because its keys already exist. A first activation from 9:00 a.m. until before 10:00 a.m. on September 5 confirms and sends only Email 9. A first activation at or after 10:00 a.m. displays `Campaign closed because the program has started.`, changes no state, and sends nothing. A batch whose clock reaches 10:00 a.m. stops before the next MailApp call.
 
 - [ ] **Step 2: Write failing pause/manual-run tests**
 
@@ -623,7 +625,7 @@ Confirmed + Not Paid -> 'ACTIVE — Awaiting next scheduled email'
 Pending Response + Not Paid -> 'ACTIVE — Awaiting next scheduled email'
 ```
 
-The edit handler must call MailApp zero times. Header edits, unrelated columns, and unrelated sheets return null.
+The edit handler must call MailApp zero times. Header edits, including edits that rename a required header, unrelated columns, and unrelated sheets return null without resolving the now-invalid header row.
 
 - [ ] **Step 4: Run Task 5 tests and verify RED**
 
@@ -635,7 +637,7 @@ Expected: FAIL because public lifecycle controls and edit-status routing are abs
 
 - [ ] **Step 5: Implement activation and confirmation**
 
-Count current eligible rows, show the count and Email 1 subject, and require YES. On first confirmation store activation ISO and serialized schedule, set active true, and immediately call the shared due runner. If activationIso already exists, preserve the original activation and schedule, set active true, and run only the currently due global message. If current date is after September 5, reject activation with a clear message and no state change.
+Count current eligible rows, determine the message actually due at the confirmation time, show that subject, and require YES. On first confirmation before Email 9 is due, store activation ISO and serialized schedule, set active true, and immediately send Email 1 through the shared due runner. On first confirmation from 9:00 a.m. until before 10:00 a.m. on September 5, store activation state and send only Email 9. If activationIso already exists, preserve the original activation and schedule, set active true, and run only the currently due global message. Recheck the clock inside the lock after confirmation. At or after `programStartIso`, display `Campaign closed because the program has started.`, reject activation, and make no state change.
 
 - [ ] **Step 6: Implement pause and manual due execution**
 
@@ -643,7 +645,7 @@ Pause only changes active state and visible statuses; it preserves triggers, sch
 
 - [ ] **Step 7: Implement non-sending edit status routing**
 
-The installable edit handler resolves columns, responds only to Payment Status and Sept 5 Availability edits, supports pasted multi-row ranges, and writes the four exact statuses from Step 3. It never calls the scheduler or MailApp.
+The installable edit handler rejects header-only ranges before resolving required headers, then responds only to Payment Status and Sept 5 Availability edits, supports pasted multi-row ranges, and writes the four exact statuses from Step 3. It never calls the scheduler or MailApp.
 
 - [ ] **Step 8: Run Task 5 tests and verify GREEN**
 
@@ -762,8 +764,8 @@ Record preview, TEST, setup, activation, recipient count, Email 1 results, and s
 - [ ] Confirmed and Pending Response remain eligible.
 - [ ] New admissions join the next global message without backfill.
 - [ ] Emails 1–8 follow the approved three-day alternating schedule.
-- [ ] Email 9 sends only September 5 at the intended 9 a.m. window.
-- [ ] No campaign message sends after September 5.
+- [ ] Email 9 sends only from 9:00 a.m. until before 10:00 a.m. on September 5.
+- [ ] No campaign message sends at or after the 10:00 a.m. program start.
 - [ ] Preview, TEST, and setup produce no live send.
 - [ ] Setup is idempotent and leaves one hourly plus one edit trigger.
 - [ ] LIVE activation requires confirmation and sends Email 1 once.

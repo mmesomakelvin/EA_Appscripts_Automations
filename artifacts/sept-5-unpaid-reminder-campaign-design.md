@@ -98,7 +98,8 @@ The campaign uses one cohort-wide calendar rather than starting a separate nine-
   - Email 8: noon
 - Email 9 is a special final message scheduled for September 5, 2026 at 9:00 a.m. Africa/Lagos time.
 - Any ordinary sequence date that falls on or after September 5 is omitted. Email 9 remains the only September 5 message and the final campaign email.
-- No message sends after September 5, 2026.
+- Email 9 has a final delivery window from 9:00 a.m. until, but not including, the 10:00 a.m. program start.
+- At or after 10:00 a.m. Africa/Lagos on September 5, activation and every campaign send path are blocked.
 
 If activation occurs on August 4, 2026, the intended cohort calendar is:
 
@@ -127,7 +128,7 @@ The non-sending setup command creates the required sheet columns and log, stores
 1. one hourly time-driven trigger for due-message processing; and
 2. one installable edit trigger for immediate visible status updates when Sept 5 Availability or Payment Status changes.
 
-The LIVE activation command stores the cohort schedule and active state in Script Properties, displays the eligible-recipient count for confirmation, and runs Email 1 immediately after approval.
+The LIVE activation command stores the cohort schedule and active state in Script Properties and displays the eligible-recipient count for confirmation. A first activation before 9:00 a.m. on September 5 runs Email 1 immediately. A first activation from 9:00 a.m. until, but not including, 10:00 a.m. sends only Email 9. At or after 10:00 a.m., activation is rejected with `Campaign closed because the program has started.` and changes no state.
 
 The hourly scheduler uses a document lock and performs this flow:
 
@@ -139,7 +140,7 @@ The hourly scheduler uses a document lock and performs this flow:
 6. Check the campaign log for each unique key.
 7. Check remaining MailApp quota.
 8. Write SENDING to the log and Application row.
-9. Send one plain-text plus HTML email.
+9. Recheck the 10:00 a.m. hard cutoff, then send one plain-text plus HTML email.
 10. Write SENT or FAILED.
 11. Mark the campaign complete after Email 9.
 
@@ -162,7 +163,7 @@ TEST mode prompts for one controlled recipient, sends exactly nine clearly label
 
 Setup creates the Application controls, dropdown validation, Campaign Log, and paused trigger configuration. It sends no email and displays a summary of the rows that are currently eligible, Paid, Partial, Not Attending, or otherwise excluded.
 
-LIVE activation displays the current eligible-recipient count and requires an explicit confirmation. After confirmation it records the activation schedule, activates the existing trigger configuration, and runs Email 1 immediately. Re-running activation preserves history and does not resend any logged message.
+LIVE activation displays the current eligible-recipient count, the subject that is actually due, and requires an explicit confirmation. Before 9:00 a.m. on September 5 a first activation runs Email 1 immediately. Between 9:00 and 10:00 a.m. it runs only Email 9. At or after the 10:00 a.m. program start, activation is blocked without changing state or sending. Re-running activation preserves history and does not resend any logged message.
 
 Pause changes the campaign state to paused and removes or disables the hourly campaign trigger without deleting history. While paused, Application rows display `STOPPED — Campaign paused` when refreshed by the campaign controller. Reactivation continues from the current global schedule; it does not backfill missed messages.
 
@@ -478,7 +479,7 @@ Automated tests will prove:
 - Sending to Partial or Paid students through this sales campaign.
 - Fabricated testimonials, income claims, employment guarantees, or specific false scarcity numbers.
 - Retroactively sending missed campaign messages to late admissions.
-- Sending any Sept 5 campaign message after September 5, 2026.
+- Sending any Sept 5 campaign message at or after the 10:00 a.m. program start on September 5, 2026.
 - Replacing the existing outstanding-balance reminder system.
 - Deliverability analytics such as opens, clicks, or unsubscribe webhooks.
 
