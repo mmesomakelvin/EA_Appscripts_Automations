@@ -1,0 +1,194 @@
+const ADMISSION_EMAIL_SHEET_NAME = 'Application sheet';
+const ADMISSION_EMAIL_STATUS_HEADER = 'Admission Email Status';
+const ADMISSION_EMAIL_TRIGGER_HANDLER = 'admissionEmailOnEdit';
+
+const ADMISSION_EMAIL_CONFIG = {
+  subject: 'Admission to EduBridge Academy Data School',
+  programName: 'EduBridge Academy Data Analysis Program',
+  startDate: 'Saturday, September 5, 2026',
+  saturdayTime: '10:00 a.m. to 6:00 p.m.',
+  sundayTime: '12:00 noon to 6:00 p.m.',
+  totalFee: '₦175,000',
+  installment: '₦87,500',
+  bankName: 'Zenith Bank',
+  accountNumber: '1310251311',
+  accountName: 'EduBridge Academy International Limited',
+  venue: 'University of Lagos Staff School, Yaba',
+  phone: '09034569802',
+};
+
+function admissionEmailNormalize_(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
+function admissionEmailLooksLikeEmail_(value) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
+}
+
+function admissionEmailEscapeHtml_(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function admissionEmailFormatTimestamp_(date) {
+  const timeZone = Session.getScriptTimeZone() || 'Africa/Lagos';
+  return Utilities.formatDate(date, timeZone, 'yyyy-MM-dd HH:mm:ss');
+}
+
+function admissionEmailErrorMessage_(error) {
+  return error && error.message ? String(error.message) : String(error || 'Unknown error');
+}
+
+function admissionEmailResolveColumns_(headers, requireStatus) {
+  const normalizedHeaders = headers.map(admissionEmailNormalize_);
+  const definitions = [
+    ['email', 'Email'],
+    ['assessmentStatus', 'Assessment Status'],
+    ['admissionStatus', 'Admission Status'],
+    ['paymentStatus', 'Payment Status'],
+  ];
+  if (requireStatus) definitions.push(['admissionEmailStatus', ADMISSION_EMAIL_STATUS_HEADER]);
+
+  const columns = {};
+  const missing = [];
+  definitions.forEach(([key, label]) => {
+    const index = normalizedHeaders.indexOf(admissionEmailNormalize_(label));
+    columns[key] = index;
+    if (index < 0) missing.push(label);
+  });
+
+  if (!requireStatus) {
+    columns.admissionEmailStatus = normalizedHeaders.indexOf(
+      admissionEmailNormalize_(ADMISSION_EMAIL_STATUS_HEADER)
+    );
+  }
+
+  if (missing.length > 0) {
+    throw new Error(`Application sheet is missing required column(s): ${missing.join(', ')}.`);
+  }
+
+  return columns;
+}
+
+function admissionEmailIsEligibleRow_(row, columns) {
+  return (
+    admissionEmailLooksLikeEmail_(row[columns.email]) &&
+    admissionEmailNormalize_(row[columns.assessmentStatus]) === 'done' &&
+    admissionEmailNormalize_(row[columns.admissionStatus]) === 'admitted' &&
+    admissionEmailNormalize_(row[columns.paymentStatus]) !== 'paid' &&
+    String(row[columns.admissionEmailStatus] || '').trim() === ''
+  );
+}
+
+function admissionEmailBuildContent_() {
+  const config = ADMISSION_EMAIL_CONFIG;
+  const body =
+`Dear Aspiring Data Professional,
+
+We are thrilled to inform you that your application to EduBridge Academy's Global Data Analyst Program has been successful. You have met the required score for admission, and we congratulate you on achieving this milestone.
+
+Congratulations!
+
+By choosing to learn with EduBridge Academy, you can be assured that you are getting a world-class learning experience from leading and committed experts in the data field. We are excited to know that you have a winning attitude and are committed to becoming your best. We will work with you to help you achieve that goal.
+
+1. About EduBridge Academy Data School
+
+The ${config.programName} is a 20-day, weekends-only hybrid intensive program dedicated to teaching the core skills needed for a career in the data analysis industry.
+
+The program will run for 10 weekends, starting on ${config.startDate}.
+
+- Saturdays: ${config.saturdayTime}
+- Sundays: ${config.sundayTime}
+
+2. Requisite learning materials
+
+To obtain maximum benefit from the program, candidates are encouraged to bring:
+
+1. A portable computer with Microsoft Office 2016 or later installed.
+2. SQL Server Management Studio and Microsoft Power BI.
+3. Reliable internet access for downloading study resources and submitting weekly assignments.
+4. Writing pads and stationery.
+
+3. Payment details
+
+The total program fee is ${config.totalFee}.
+
+If paying in installments, an initial payment of ${config.installment} must be made on or before the program start date. The remaining ${config.installment} must be completed four weeks into the program.
+
+Payment should be made to:
+
+- Bank: ${config.bankName}
+- Account Number: ${config.accountNumber}
+- Account Name: ${config.accountName}
+
+To make payment tracking easier, we recommend paying through your bank app. If paying through a third party, ensure that your name is included in the payment description.
+
+Payment is non-refundable, and there are no deferrals once payment is made.
+
+4. Timetable
+
+The detailed timetable will be sent a few days before resumption.
+
+5. Address and description
+
+The physical class will take place at the ${config.venue}.
+
+Should you require clarification, reply to this email or call EduBridge Academy on ${config.phone}.
+
+Kind regards,
+
+EduBridge Academy Team`;
+
+  const htmlBody =
+`<p>Dear Aspiring Data Professional,</p>
+<p>We are thrilled to inform you that your application to EduBridge Academy's Global Data Analyst Program has been successful. You have met the required score for admission, and we congratulate you on achieving this milestone.</p>
+<p><strong>Congratulations!</strong></p>
+<p>By choosing to learn with EduBridge Academy, you can be assured that you are getting a world-class learning experience from leading and committed experts in the data field. We are excited to know that you have a winning attitude and are committed to becoming your best. We will work with you to help you achieve that goal.</p>
+
+<h3>1. About EduBridge Academy Data School</h3>
+<p>The ${admissionEmailEscapeHtml_(config.programName)} is a 20-day, weekends-only hybrid intensive program dedicated to teaching the core skills needed for a career in the data analysis industry.</p>
+<p>The program will run for 10 weekends, starting on <strong>${admissionEmailEscapeHtml_(config.startDate)}</strong>.</p>
+<ul>
+  <li><strong>Saturdays:</strong> ${admissionEmailEscapeHtml_(config.saturdayTime)}</li>
+  <li><strong>Sundays:</strong> ${admissionEmailEscapeHtml_(config.sundayTime)}</li>
+</ul>
+
+<h3>2. Requisite learning materials</h3>
+<p>To obtain maximum benefit from the program, candidates are encouraged to bring:</p>
+<ol>
+  <li>A portable computer with Microsoft Office 2016 or later installed.</li>
+  <li>SQL Server Management Studio and Microsoft Power BI.</li>
+  <li>Reliable internet access for downloading study resources and submitting weekly assignments.</li>
+  <li>Writing pads and stationery.</li>
+</ol>
+
+<h3>3. Payment details</h3>
+<p>The total program fee is <strong>${admissionEmailEscapeHtml_(config.totalFee)}</strong>.</p>
+<p>If paying in installments, an initial payment of <strong>${admissionEmailEscapeHtml_(config.installment)}</strong> must be made on or before the program start date. The remaining <strong>${admissionEmailEscapeHtml_(config.installment)}</strong> must be completed four weeks into the program.</p>
+<p>Payment should be made to:</p>
+<ul>
+  <li><strong>Bank:</strong> ${admissionEmailEscapeHtml_(config.bankName)}</li>
+  <li><strong>Account Number:</strong> ${admissionEmailEscapeHtml_(config.accountNumber)}</li>
+  <li><strong>Account Name:</strong> ${admissionEmailEscapeHtml_(config.accountName)}</li>
+</ul>
+<p>To make payment tracking easier, we recommend paying through your bank app. If paying through a third party, ensure that your name is included in the payment description.</p>
+<p>Payment is non-refundable, and there are no deferrals once payment is made.</p>
+
+<h3>4. Timetable</h3>
+<p>The detailed timetable will be sent a few days before resumption.</p>
+
+<h3>5. Address and description</h3>
+<p>The physical class will take place at the ${admissionEmailEscapeHtml_(config.venue)}.</p>
+<p>Should you require clarification, reply to this email or call EduBridge Academy on ${admissionEmailEscapeHtml_(config.phone)}.</p>
+<p>Kind regards,<br><strong>EduBridge Academy Team</strong></p>`;
+
+  return {
+    subject: config.subject,
+    body,
+    htmlBody,
+  };
+}
