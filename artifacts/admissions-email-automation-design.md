@@ -2,7 +2,7 @@
 
 Date: 2026-08-04
 
-Status: Implemented locally; pending clasp deployment and live verification
+Status: Deployed; pending safe operator setup and live verification
 
 ## Implementation Evidence
 
@@ -16,7 +16,8 @@ Implementation branch: `agent/admissions-email-automation`
 - Apps Script syntax verification: all 8 JavaScript source files passed `node --check`.
 - `git diff --check`: passed with no whitespace errors.
 - GitHub push: all four implementation phases are present on the remote branch.
-- Clasp deployment and controlled live verification remain pending.
+- Clasp deployment on 2026-08-04: `Pushed 9 files.` to script ID `16LMmr9kRkZFP3e2YTLLC-lYhHlkIZ7ssTyUmYkJyfcjl1nvx2lS_cVeL`.
+- Safe test-email review, one-time setup, and controlled live verification remain pending.
 
 ## Objective
 
