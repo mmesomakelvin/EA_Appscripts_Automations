@@ -7,6 +7,7 @@ const SEPT5_CAMPAIGN_CONFIG = Object.freeze({
   statusHeader: 'Sept 5 Reminder Status',
   timeZone: 'Africa/Lagos',
   finalSendIso: '2026-09-05T08:00:00.000Z',
+  finalCutoffIso: '2026-09-05T23:00:00.000Z',
   quotaReserve: 10,
   initialInstallment: '₦87,500',
   fullFee: '₦175,000',
@@ -409,7 +410,7 @@ function sept5CampaignReadLogIndex_(logSheet) {
   if (lastRow < 2) return index;
   const rows = logSheet.getRange(2, 1, lastRow - 1, 8).getValues();
   rows.forEach((row, offset) => {
-    const uniqueKey = String(row[0] == null ? '' : row[0]).trim();
+    const uniqueKey = sept5CampaignNormalize_(row[0]);
     if (!uniqueKey) return;
     index.set(uniqueKey, { row: offset + 2, result: row[6] });
   });
@@ -573,4 +574,190 @@ function setupSept5Campaign() {
   sept5CampaignWriteState_(sept5CampaignDefaultState_(workbook));
   const triggers = sept5CampaignReplaceTriggers_(workbook);
   return Object.assign(triggers, { eligible });
+}
+
+function sept5CampaignFindDueItem_(schedule, now) {
+  if (!now || typeof now.getTime !== 'function' || Number.isNaN(now.getTime())) {
+    throw new Error('Sept 5 campaign current time must be a valid Date.');
+  }
+  if (!Array.isArray(schedule) || schedule.length === 0) return null;
+
+  const finalCutoffAt = new Date(SEPT5_CAMPAIGN_CONFIG.finalCutoffIso);
+  if (now.getTime() >= finalCutoffAt.getTime()) return null;
+
+  const ordered = schedule.slice().sort((left, right) => {
+    return left.dueAt.getTime() - right.dueAt.getTime();
+  });
+  let dueItem = null;
+  for (let index = 0; index < ordered.length; index += 1) {
+    if (ordered[index].dueAt.getTime() > now.getTime()) break;
+    dueItem = ordered[index];
+  }
+  return dueItem;
+}
+
+function sept5CampaignSendOne_(applicationSheet, logSheet, rowNumber, columns, row, dueItem, now) {
+  const email = String(row[columns.email] == null ? '' : row[columns.email]).trim();
+  const name = String(row[columns.name] == null ? '' : row[columns.name]).trim();
+  const uniqueKey = sept5CampaignBuildUniqueKey_(email, dueItem.number);
+  const logIndex = sept5CampaignReadLogIndex_(logSheet);
+  const existing = logIndex.get(uniqueKey);
+  if (existing && ['sending', 'sent', 'failed'].includes(sept5CampaignNormalize_(existing.result))) {
+    return { result: 'SKIPPED', logRow: existing.row, uniqueKey };
+  }
+
+  const attemptTimestamp = sept5CampaignFormatTimestamp_(now);
+  const scheduledTimestamp = sept5CampaignFormatTimestamp_(dueItem.dueAt);
+  const sendingStatus = `SENDING — Email ${dueItem.number} of 9 on ${attemptTimestamp}`;
+  const logRow = existing ? existing.row : Math.max(logSheet.getLastRow() + 1, 2);
+  logSheet.getRange(logRow, 1, 1, 8).setValues([[
+    uniqueKey,
+    email,
+    name,
+    dueItem.number,
+    scheduledTimestamp,
+    attemptTimestamp,
+    'SENDING',
+    '',
+  ]]);
+  applicationSheet.getRange(rowNumber, columns.reminderStatus + 1).setValue(sendingStatus);
+  SpreadsheetApp.flush();
+
+  const firstName = name.split(/\s+/)[0] || 'Aspiring Data Professional';
+  const rendered = sept5CampaignRenderTemplate_(dueItem.number, firstName);
+  try {
+    MailApp.sendEmail({
+      to: email,
+      subject: rendered.subject,
+      body: rendered.body,
+      htmlBody: rendered.htmlBody,
+    });
+    logSheet.getRange(logRow, 7, 1, 2).setValues([['SENT', '']]);
+    const completion = dueItem.number === 9 ? 'COMPLETED' : 'ACTIVE';
+    applicationSheet.getRange(rowNumber, columns.reminderStatus + 1).setValue(
+      `${completion} — Email ${dueItem.number} of 9 sent on ${attemptTimestamp}`
+    );
+    return { result: 'SENT', logRow, uniqueKey };
+  } catch (err) {
+    const errorMessage = err && err.message ? err.message : String(err);
+    logSheet.getRange(logRow, 7, 1, 2).setValues([['FAILED', errorMessage]]);
+    applicationSheet.getRange(rowNumber, columns.reminderStatus + 1).setValue(
+      `FAILED — Email ${dueItem.number} of 9 on ${attemptTimestamp}: ${errorMessage}`
+    );
+    return { result: 'FAILED', logRow, uniqueKey };
+  }
+}
+
+function sept5CampaignRunDue_(workbook, state, now) {
+  const summary = {
+    messageNumber: null,
+    sent: 0,
+    failed: 0,
+    skipped: 0,
+    waitingForQuota: 0,
+  };
+  if (!state || !state.active) return summary;
+
+  const storedSchedule = Array.isArray(state.schedule) ? state.schedule : [];
+  const schedule = storedSchedule.map((item) => {
+    const dueAt = item.dueAt && typeof item.dueAt.getTime === 'function'
+      ? new Date(item.dueAt.getTime())
+      : new Date(item.dueIso);
+    if (Number.isNaN(dueAt.getTime())) {
+      throw new Error(`Invalid Sept 5 campaign schedule date: ${item.dueIso}`);
+    }
+    return { number: Number(item.number), dueAt, isFinal: Boolean(item.isFinal) };
+  });
+  const dueItem = sept5CampaignFindDueItem_(schedule, now);
+  if (!dueItem) return summary;
+  summary.messageNumber = dueItem.number;
+
+  const applicationSheet = workbook.getSheetByName(SEPT5_CAMPAIGN_CONFIG.applicationSheet);
+  if (!applicationSheet) {
+    throw new Error(`Missing required sheet: ${SEPT5_CAMPAIGN_CONFIG.applicationSheet}`);
+  }
+  const logSheet = sept5CampaignEnsureLogSheet_(workbook);
+  const headers = applicationSheet.getRange(
+    1, 1, 1, Math.max(applicationSheet.getLastColumn(), 1)
+  ).getValues()[0];
+  const columns = sept5CampaignResolveColumns_(headers);
+  const safeCapacity = Math.max(
+    MailApp.getRemainingDailyQuota() - SEPT5_CAMPAIGN_CONFIG.quotaReserve,
+    0
+  );
+  let attempted = 0;
+  let logIndex = sept5CampaignReadLogIndex_(logSheet);
+
+  for (let rowNumber = 2; rowNumber <= applicationSheet.getLastRow(); rowNumber += 1) {
+    const row = applicationSheet.getRange(
+      rowNumber, 1, 1, applicationSheet.getLastColumn()
+    ).getValues()[0];
+    const classification = sept5CampaignClassifyRow_(row, columns);
+    if (classification.reason === 'paid') {
+      applicationSheet.getRange(rowNumber, columns.reminderStatus + 1).setValue('STOPPED — Paid');
+      summary.skipped += 1;
+      continue;
+    }
+    if (classification.reason === 'not-attending') {
+      applicationSheet.getRange(rowNumber, columns.reminderStatus + 1)
+        .setValue('STOPPED — Not attending');
+      summary.skipped += 1;
+      continue;
+    }
+    if (!classification.eligible) {
+      summary.skipped += 1;
+      continue;
+    }
+
+    const uniqueKey = sept5CampaignBuildUniqueKey_(row[columns.email], dueItem.number);
+    const existing = logIndex.get(uniqueKey);
+    if (existing && ['sending', 'sent', 'failed'].includes(sept5CampaignNormalize_(existing.result))) {
+      summary.skipped += 1;
+      continue;
+    }
+    if (attempted >= safeCapacity) {
+      applicationSheet.getRange(rowNumber, columns.reminderStatus + 1).setValue(
+        `WAITING — Email ${dueItem.number} of 9 pending quota`
+      );
+      summary.waitingForQuota += 1;
+      continue;
+    }
+
+    attempted += 1;
+    const result = sept5CampaignSendOne_(
+      applicationSheet, logSheet, rowNumber, columns, row, dueItem, now
+    );
+    if (result.result === 'SENT') summary.sent += 1;
+    if (result.result === 'FAILED') summary.failed += 1;
+    if (result.result === 'SKIPPED') summary.skipped += 1;
+    logIndex = sept5CampaignReadLogIndex_(logSheet);
+  }
+  return summary;
+}
+
+function sept5CampaignRunWithDocumentLock_(callback) {
+  const lock = LockService.getDocumentLock();
+  lock.waitLock(30000);
+  try {
+    return callback();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function sept5CampaignHourlyTrigger() {
+  return sept5CampaignRunWithDocumentLock_(() => {
+    const state = sept5CampaignReadState_();
+    if (!state.active) {
+      return {
+        messageNumber: null,
+        sent: 0,
+        failed: 0,
+        skipped: 0,
+        waitingForQuota: 0,
+      };
+    }
+    const workbook = SpreadsheetApp.openById(state.workbookId);
+    return sept5CampaignRunDue_(workbook, state, new Date());
+  });
 }
