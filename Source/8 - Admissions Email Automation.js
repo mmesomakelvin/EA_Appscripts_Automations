@@ -192,3 +192,91 @@ EduBridge Academy Team`;
     htmlBody,
   };
 }
+
+function admissionEmailEnsureStatusColumn_(sheet) {
+  const lastColumn = Math.max(sheet.getLastColumn(), 1);
+  const headers = sheet.getRange(1, 1, 1, lastColumn).getValues()[0];
+  const existingIndex = headers.findIndex(
+    (header) => admissionEmailNormalize_(header) === admissionEmailNormalize_(ADMISSION_EMAIL_STATUS_HEADER)
+  );
+  if (existingIndex >= 0) return existingIndex + 1;
+
+  const targetColumn = lastColumn + 1;
+  sheet.getRange(1, targetColumn)
+    .setValue(ADMISSION_EMAIL_STATUS_HEADER)
+    .setFontWeight('bold')
+    .setFontColor('#ffffff')
+    .setBackground('#2f6f58');
+  sheet.setColumnWidth(targetColumn, 310);
+  return targetColumn;
+}
+
+function admissionEmailMarkExistingRows_(sheet, statusColumn, timestamp) {
+  const lastRow = sheet.getLastRow();
+  const lastColumn = sheet.getLastColumn();
+  if (lastRow < 2) return 0;
+
+  const headers = sheet.getRange(1, 1, 1, lastColumn).getValues()[0];
+  const columns = admissionEmailResolveColumns_(headers, true);
+  const rows = sheet.getRange(2, 1, lastRow - 1, lastColumn).getValues();
+  let protectedCount = 0;
+
+  rows.forEach((row, index) => {
+    const isAlreadyAdmitted =
+      admissionEmailNormalize_(row[columns.assessmentStatus]) === 'done' &&
+      admissionEmailNormalize_(row[columns.admissionStatus]) === 'admitted';
+    const existingStatus = String(row[columns.admissionEmailStatus] || '').trim();
+    if (!isAlreadyAdmitted || existingStatus) return;
+
+    sheet.getRange(index + 2, statusColumn)
+      .setValue(`PREVIOUSLY SENT (before automation) on ${timestamp}`);
+    protectedCount++;
+  });
+
+  return protectedCount;
+}
+
+function admissionEmailReplaceHandlerTriggers_(workbook) {
+  ScriptApp.getProjectTriggers().forEach((trigger) => {
+    if (trigger.getHandlerFunction() === ADMISSION_EMAIL_TRIGGER_HANDLER) {
+      ScriptApp.deleteTrigger(trigger);
+    }
+  });
+
+  ScriptApp.newTrigger(ADMISSION_EMAIL_TRIGGER_HANDLER)
+    .forSpreadsheet(workbook)
+    .onEdit()
+    .create();
+  return 1;
+}
+
+function setupAutomaticAdmissionEmails() {
+  const workbook = SpreadsheetApp.getActiveSpreadsheet();
+  if (!workbook) {
+    throw new Error('Open the admissions spreadsheet and run setup again.');
+  }
+
+  const sheet = workbook.getSheetByName(ADMISSION_EMAIL_SHEET_NAME);
+  if (!sheet) {
+    throw new Error(`Sheet "${ADMISSION_EMAIL_SHEET_NAME}" was not found.`);
+  }
+
+  const statusColumn = admissionEmailEnsureStatusColumn_(sheet);
+  const protectedCount = admissionEmailMarkExistingRows_(
+    sheet,
+    statusColumn,
+    admissionEmailFormatTimestamp_(new Date())
+  );
+  const triggersInstalled = admissionEmailReplaceHandlerTriggers_(workbook);
+
+  workbook.toast(
+    `Setup complete: ${protectedCount} existing row(s) protected and ${triggersInstalled} automatic trigger installed. Emails will be sent by the Google account that ran setup.`,
+    'Admissions Email',
+    10
+  );
+
+  return {
+    protected: protectedCount,
+    triggersInstalled,
+  };
+}
