@@ -131,6 +131,32 @@ After an edit to either identity column, the automation swaps only those two cel
 
 The automation does not guess when the pattern is uncertain. It leaves a row unchanged when both cells contain emails, neither contains an email, either cell is blank, or Email is already valid.
 
+## September 5 Unpaid-Student Reminder Campaign
+
+### Audience and safety limits
+
+The campaign may send only to Application-sheet students with a valid email who are `Done`, `Admitted`, and `Not Paid`, and whose Admission Email Status begins with `SENT` or `PREVIOUSLY SENT`. A blank, `Pending Response`, or `Confirmed` Sept 5 Availability remains eligible.
+
+Do not use this campaign for students who are `Paid`, `Partial`, `Not Attending`, missing a payment status, missing an admission-email record, invalid-email, or otherwise ineligible. The scheduler reserves 10 Gmail recipients for admissions and other operations. It sends in stable Application-row order only when the remaining daily quota can safely support the batch.
+
+Google time-driven triggers are approximate. Intended 9:00 a.m. and noon sends can run during approximately 9:00-10:00 a.m. and 12:00-1:00 p.m. Africa/Lagos windows. The final September 5 email is allowed only from 9:00 a.m. until before the 10:00 a.m. program start. No campaign activation or send is allowed at or after 10:00 a.m. Africa/Lagos on September 5, 2026.
+
+### Operator runbook (approval-gated)
+
+The campaign is implemented but is not live until the following operator checks are completed. Do not substitute a live student address for the controlled TEST inbox.
+
+1. Refresh the spreadsheet and run `Automations > Sept 5 Reminder Campaign > Preview All 9 Campaign Emails`. Review all nine subjects and both rendered bodies; preview sends nothing.
+2. Run `Send TEST 9-Email Campaign`, enter a controlled inbox, and confirm exactly nine TEST messages arrive there. Verify the receipt sentence, fee options, Zenith account details, YES/NO instructions, contact number, and each message's distinct sales angle. TEST changes no student row or LIVE log.
+3. While signed in as `edubridgeadmissions@gmail.com`, run `Set Up Sept 5 Campaign - No Emails`. It is non-sending. Inspect the two Application columns, three-value availability dropdown, Preview sheet, Campaign Log, paused state, and exactly one hourly plus one edit trigger.
+4. Record and keep replies current in `Sept 5 Availability` through the September 5 cohort date. Use `Pending Response`, `Confirmed`, or `Not Attending`; a `Not Attending` row must visibly become STOPPED and receive no future campaign email.
+5. Before any LIVE action, check the displayed eligible-recipient count and the remaining Gmail quota. Capacity must cover the intended recipient batch while preserving the 10-recipient reserve.
+6. Use `Activate LIVE Sept 5 Campaign` only after an authorized operator explicitly reviews and confirms the actual eligible count, due-message subject, and immediate recipient list. Never activate after the September 5 10:00 a.m. Africa/Lagos cutoff.
+7. Use `Pause Sept 5 Campaign` for an emergency stop. It preserves campaign history and blocks hourly and manual sending.
+8. Use `Run Due Reminders Now` only for safe recovery of a currently due message. It uses the same schedule, eligibility, quota, lock, and duplicate protections as the hourly trigger; it is not a bypass or a resend command.
+9. Never clear `SENDING`, `SENT`, or `FAILED` Sept 5 Campaign Log keys without first reviewing delivery history. Those keys prevent duplicate mail; `SENDING` can mean delivery outcome is uncertain and `FAILED` requires deliberate operator review.
+
+After an approved LIVE activation, verify that each eligible recipient has exactly one `SENT` log key for Email 1. Use controlled Paid and Not Attending rows to verify stop behavior before future due messages. Record the preview, TEST, setup, activation approval, recipient count, Email 1, and stop-rule evidence before declaring the campaign complete.
+
 ### Visible Sync Button
 
 To add a visible button in Google Sheets:

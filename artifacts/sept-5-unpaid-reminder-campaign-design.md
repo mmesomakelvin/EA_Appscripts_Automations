@@ -2,7 +2,25 @@
 
 Date: 2026-08-04
 
-Status: Approved for written-specification review
+Status: Implemented; pending preview, test, setup, and live activation
+
+## Implementation Evidence
+
+Tasks 1-5 have been implemented and pushed on `agent/admissions-email-automation`:
+
+- Task 1: `a3af6d8` (with cutoff follow-up `05c0dc7`)
+- Task 2: `8104de5` (with audience-gate follow-up `7098715`)
+- Task 3: `0abe0bf` (with menu-label follow-ups `5a981cc` and `b03ecb0`)
+- Task 4: `de79bf6` (with delivery-state follow-up `0c01129`)
+- Task 5: `54fb0c5` (with final-window follow-ups `ac9b813` and `10e9ea1`)
+
+Fresh repository verification before this documentation update:
+
+- `node --test tests/*.test.js`: 95 passed, 0 failed.
+- `Get-ChildItem Source -Filter *.js | ForEach-Object { node --check $_.FullName }`: all nine numbered JavaScript sources passed syntax validation.
+- `git diff --check`: passed with no whitespace errors.
+
+Documentation publication and clasp deployment evidence will be added after their commands complete. This implementation is not evidence of preview, TEST, non-sending setup, or LIVE activation. No campaign email has been sent as part of this repository release work.
 
 ## Objective
 
