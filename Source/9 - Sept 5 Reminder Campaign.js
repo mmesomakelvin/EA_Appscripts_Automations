@@ -335,7 +335,8 @@ function sept5CampaignClassifyRow_(row, columns) {
   if (payment === 'partial') return { eligible: false, reason: 'partial' };
   if (payment !== 'not paid') return { eligible: false, reason: 'payment-status' };
 
-  if (!String(row[columns.admissionEmailStatus] == null ? '' : row[columns.admissionEmailStatus]).trim()) {
+  const admissionEmailStatus = sept5CampaignNormalize_(row[columns.admissionEmailStatus]);
+  if (!/^(?:sent|previously sent)(?:\b|$)/.test(admissionEmailStatus)) {
     return { eligible: false, reason: 'admission-email' };
   }
   if (sept5CampaignNormalize_(row[columns.availability]) === 'not attending') {

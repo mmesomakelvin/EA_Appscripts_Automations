@@ -44,7 +44,7 @@ function validApplicationRow(overrides = {}) {
     assessment: 'Done',
     admission: 'Admitted',
     payment: 'Not Paid',
-    admissionEmailStatus: 'Sent',
+    admissionEmailStatus: 'SENT on 2026-08-04 09:00:00',
     availability: '',
     reminder: '',
   }, overrides);
@@ -68,6 +68,14 @@ test('classifies only unpaid admitted students with an admission email as eligib
   assert.equal(classify(validApplicationRow({ payment: 'Partial' })).reason, 'partial');
   assert.equal(classify(validApplicationRow({ payment: '' })).reason, 'payment-status');
   assert.equal(classify(validApplicationRow({ admissionEmailStatus: '' })).reason, 'admission-email');
+  assert.deepEqual(
+    { ...classify(validApplicationRow({ admissionEmailStatus: 'PREVIOUSLY SENT before automation' })) },
+    { eligible: true, reason: 'eligible' }
+  );
+  assert.equal(classify(validApplicationRow({ admissionEmailStatus: 'FAILED on 2026-08-04' })).reason, 'admission-email');
+  assert.equal(classify(validApplicationRow({ admissionEmailStatus: 'NOT SENT' })).reason, 'admission-email');
+  assert.equal(classify(validApplicationRow({ admissionEmailStatus: 'SENTINEL' })).reason, 'admission-email');
+  assert.equal(classify(validApplicationRow({ admissionEmailStatus: 'Manual note' })).reason, 'admission-email');
   assert.equal(classify(validApplicationRow({ availability: 'Not Attending' })).reason, 'not-attending');
   assert.equal(classify(validApplicationRow({ email: 'Student Name' })).reason, 'invalid-email');
 });
@@ -81,7 +89,7 @@ test('normalizes header and status comparisons while keeping confirmed and blank
 
   assert.deepEqual({ ...classify(validApplicationRow({
     assessment: ' done ', admission: ' ADMITTED ', payment: ' not paid ',
-    admissionEmailStatus: ' sent ', availability: ' CONFIRMED ',
+    admissionEmailStatus: ' sent on 2026-08-04 ', availability: ' CONFIRMED ',
   })) }, { eligible: true, reason: 'eligible' });
   assert.deepEqual({ ...classify(validApplicationRow({ availability: '' })) }, { eligible: true, reason: 'eligible' });
   assert.equal(classify(validApplicationRow({ availability: ' not attending ' })).reason, 'not-attending');
