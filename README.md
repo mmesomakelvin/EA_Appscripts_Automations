@@ -11,6 +11,9 @@ Automation repo for Data School workflows.
 - `Source/4 - Certificate Portfolio Submission Report.js`
 - `Source/5 - Student Progress Report.js`
 - `Source/6 - Cohort Welcome Follow-up Email.js`
+- `Source/7 - Payment Status Automation.js`
+- `tests/` (dependency-free Node tests for payment rules and spreadsheet behavior)
+- `artifacts/` (design and phased implementation records)
 
 ## Single Project Setup
 
@@ -29,11 +32,15 @@ This repo is now configured as one Apps Script project so all scripts appear tog
 ## Safe Push Commands
 
 ```powershell
-clasp status
-clasp push --force
+clasp.cmd status
+clasp.cmd push
 ```
 
-`clasp status` should show all six numbered script files plus `appsscript.json`.
+`clasp.cmd status` should show all seven numbered script files plus `appsscript.json`.
+
+If clasp reports `Skipping push` after an intentional verified change, use `clasp.cmd push --force` only after confirming `.clasp.json` contains the intended script ID.
+
+On Windows PowerShell, use `clasp.cmd` because the local script execution policy may block `clasp.ps1`.
 
 ## Admissions Features
 
@@ -49,7 +56,55 @@ Lead import excludes:
 
 - `Notes = Not Interested`
 - Anyone in `Attendance List`
-- Emails already in `Payment sheet`
+- Emails already in `Payment Status`
+
+## Payment Status Automation
+
+The `Application sheet` automatically creates or updates a student in `Payment Status` when the same Application row contains all three required values:
+
+- `Payment Status` is `Paid`
+- `Amount Paid` is a positive amount
+- `Date paid` contains a date or payment information
+
+The Application row remains in place. Email is used as the duplicate-prevention key, so editing a payment later updates the existing Payment Status row instead of adding another copy.
+
+Payment Status columns are:
+
+- `Email`
+- `Name`
+- `Phone Number`
+- `Amount Payable` (₦175,000)
+- `1st Payment` (from Application `Amount Paid`)
+- `2nd Payment` (entered manually)
+- `3rd Payment` (entered manually)
+- `Amount Pending`
+- `Payment Type`
+- `Payment Date/Information`
+
+`Amount Pending` is ₦175,000 minus the total of all three payments, with a minimum of ₦0. `Payment Type` becomes `Full Payment` when the total reaches ₦175,000; otherwise it is `Partial Payment`.
+
+### Existing Paid Students
+
+Run `Automations > Payments > Sync Existing Payments` to import existing eligible Application rows. Running it again is safe: matching emails are updated, not duplicated.
+
+### Visible Sync Button
+
+To add a visible button in Google Sheets:
+
+1. Select `Insert > Drawing` and create a shape labeled `Sync Existing Payments`.
+2. Save and place the drawing on the sheet.
+3. Open the drawing's three-dot menu and select `Assign script`.
+4. Enter `syncExistingPayments` without parentheses.
+
+The menu action and visible button run the same safe backfill function.
+
+### Local Tests
+
+```powershell
+node --test tests/*.test.js
+```
+
+These tests cover eligibility, Naira amount parsing, full/partial classification, formulas, Email-first layouts, automatic edits, backfill, duplicate prevention, installment preservation, menus, admissions compatibility, and reminder totals.
 
 ## Payment Reminder Features
 
@@ -61,7 +116,7 @@ Functions in `Source/1 - Payment Reminder.js`:
 
 Reminder rule:
 
-- Send reminder if `Payable > (1st Installment + 2nd Installment)`
+- Send reminder if `Amount Payable > (1st Payment + 2nd Payment + 3rd Payment)`
 - Email includes outstanding amount and Week 5 continuation notice
 
 ## Cohort Welcome / Marketing Follow-up Email Features
@@ -102,6 +157,7 @@ Behavior:
 - `Automations > Marketing > Preview Cohort Welcome Emails`
 - `Automations > Marketing > Send TEST Cohort Welcome Emails`
 - `Automations > Marketing > Send LIVE Cohort Welcome Emails`
+- `Automations > Payments > Sync Existing Payments`
 - `Certificate Reports > Consolidate Portfolio Submissions`
 - `Certificate Reports > Send Submission Reports`
 
@@ -116,3 +172,4 @@ Numbered file names are used to keep a clear visual order in the editor:
 4. Certificate Portfolio Submission Report
 5. Student Progress Report
 6. Cohort Welcome Follow-up Email
+7. Payment Status Automation

@@ -1,7 +1,7 @@
 const PAYMENT_REMINDER_DEFAULT_WORKBOOK_KEY = 'ADMISSIONS_DEFAULT_WORKBOOK_ID';
 
 const PAYMENT_REMINDER_SHEETS = {
-  PAYMENT: 'Payment sheet',
+  PAYMENT: 'Payment Status',
   PREVIEW: 'Email Preview',
 };
 
@@ -137,9 +137,10 @@ function paymentReminderBuildReminders_(workbook) {
   const payableIdx = paymentReminderFindFirstMatchingColumn_(headers, ['payable', 'amount payable']);
   const firstInstallmentIdx = paymentReminderFindInstallmentColumn_(headers, 1);
   const secondInstallmentIdx = paymentReminderFindInstallmentColumn_(headers, 2);
+  const thirdInstallmentIdx = paymentReminderFindInstallmentColumn_(headers, 3);
 
-  if ([nameIdx, emailIdx, payableIdx, firstInstallmentIdx, secondInstallmentIdx].some((idx) => idx < 0)) {
-    throw new Error('Payment sheet must include Name, Email, Payable, 1st Installment, and 2nd Installment columns.');
+  if ([nameIdx, emailIdx, payableIdx, firstInstallmentIdx].some((idx) => idx < 0)) {
+    throw new Error('Payment Status must include Name, Email, Amount Payable, and 1st Payment columns.');
   }
 
   const reminders = [];
@@ -149,9 +150,14 @@ function paymentReminderBuildReminders_(workbook) {
     const email = paymentReminderNormalizeEmail_(row[emailIdx]);
     const payable = paymentReminderParseAmount_(row[payableIdx]);
     const firstInstallment = paymentReminderParseAmount_(row[firstInstallmentIdx]);
-    const secondInstallment = paymentReminderParseAmount_(row[secondInstallmentIdx]);
-    const paid = firstInstallment + secondInstallment;
-    const owing = payable - paid;
+    const secondInstallment = secondInstallmentIdx >= 0
+      ? paymentReminderParseAmount_(row[secondInstallmentIdx])
+      : 0;
+    const thirdInstallment = thirdInstallmentIdx >= 0
+      ? paymentReminderParseAmount_(row[thirdInstallmentIdx])
+      : 0;
+    const paid = firstInstallment + secondInstallment + thirdInstallment;
+    const owing = Math.max(payable - paid, 0);
 
     if (!name || !email || payable <= 0) continue;
     if (owing <= 0) continue;
@@ -275,19 +281,18 @@ function paymentReminderFindFirstMatchingColumn_(headers, candidates) {
 
 function paymentReminderFindInstallmentColumn_(headers, installmentNumber) {
   const normalized = headers.map((h) => paymentReminderNormalizeHeader_(h));
-  const keyA = installmentNumber === 1 ? '1stinstallment' : '2ndinstallment';
-  const keyB = installmentNumber === 1 ? 'firstinstallment' : 'secondinstallment';
+  const ordinalTokens = {
+    1: ['1st', 'first'],
+    2: ['2nd', 'second'],
+    3: ['3rd', 'third'],
+  };
+  const tokens = ordinalTokens[installmentNumber] || [];
 
   for (let i = 0; i < normalized.length; i++) {
     const value = normalized[i];
-    if (value === keyA || value === keyB) return i;
-  }
-
-  for (let i = 0; i < normalized.length; i++) {
-    const value = normalized[i];
-    if (value.indexOf('installment') === -1) continue;
-    if (installmentNumber === 1 && (value.indexOf('1st') !== -1 || value.indexOf('first') !== -1)) return i;
-    if (installmentNumber === 2 && (value.indexOf('2nd') !== -1 || value.indexOf('second') !== -1)) return i;
+    const isPaymentColumn = value.indexOf('installment') !== -1 || value.indexOf('payment') !== -1;
+    if (!isPaymentColumn) continue;
+    if (tokens.some((token) => value.indexOf(token) !== -1)) return i;
   }
   return -1;
 }
