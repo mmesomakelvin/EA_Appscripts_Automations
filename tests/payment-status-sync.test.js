@@ -121,3 +121,34 @@ test('writes pending and payment type formulas for the payment row', () => {
   assert.equal(sheet.formulas.H2, '=MAX(D2-SUM(E2:G2),0)');
   assert.equal(sheet.formulas.I2, '=IF(SUM(E2:G2)>=D2,"Full Payment","Partial Payment")');
 });
+
+test('migrates Name-first rows and consolidates duplicate emails without losing installments', () => {
+  const sheet = new FakeSheet('Payment Status', [
+    expectedHeaders,
+    [
+      'Student Legacy', 'student@example.com', '0801', 175000,
+      87500, 50000, '', 37500, 'Partial Payment', '',
+    ],
+    [
+      'student@example.com', 'Student Correct', '0802', 175000,
+      90000, '', 25000, 60000, 'Partial Payment', 'July 7 (Paystack)',
+    ],
+    [
+      'unique@example.com', 'Unique Student', '0803', 175000,
+      175000, '', '', 0, 'Full Payment', 'July 8',
+    ],
+  ]);
+  const workbook = new FakeWorkbook([sheet]);
+
+  api.paymentStatusEnsureSheet_(workbook);
+
+  assert.equal(sheet.getLastRow(), 3);
+  assert.deepEqual(sheet.values[1].slice(0, 7), [
+    'student@example.com', 'Student Correct', '0802', 175000,
+    90000, 50000, 25000,
+  ]);
+  assert.equal(sheet.values[1][9], 'July 7 (Paystack)');
+  assert.equal(sheet.values[2][0], 'unique@example.com');
+  assert.equal(sheet.formulas.H2, '=MAX(D2-SUM(E2:G2),0)');
+  assert.equal(sheet.formulas.I2, '=IF(SUM(E2:G2)>=D2,"Full Payment","Partial Payment")');
+});

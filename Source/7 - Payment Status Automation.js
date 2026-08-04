@@ -126,6 +126,111 @@ function paymentStatusRecordFromApplicationRow_(values, displayValues, columns) 
   };
 }
 
+function paymentStatusLooksLikeEmail_(value) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(paymentStatusNormalizeEmail_(value));
+}
+
+function paymentStatusCanonicalPaymentRow_(values, displayValues, isLegacyLayout) {
+  const emailIndex = isLegacyLayout ? 1 : 0;
+  const nameIndex = isLegacyLayout ? 0 : 1;
+  return {
+    email: paymentStatusNormalizeEmail_(values[emailIndex]),
+    name: String(displayValues[nameIndex] || '').trim(),
+    phone: String(displayValues[2] || '').trim(),
+    amountPayable: paymentStatusParseAmount_(values[3]) || PAYMENT_STATUS_PROGRAM_FEE,
+    firstPayment: paymentStatusParseAmount_(values[4]),
+    secondPayment: paymentStatusParseAmount_(values[5]),
+    thirdPayment: paymentStatusParseAmount_(values[6]),
+    paymentInfo: String(displayValues[9] || '').trim(),
+    sourcePriority: isLegacyLayout ? 1 : 2,
+  };
+}
+
+function paymentStatusMergePaymentRows_(existing, incoming) {
+  const preferred = incoming.sourcePriority >= existing.sourcePriority ? incoming : existing;
+  const fallback = preferred === incoming ? existing : incoming;
+  return {
+    email: preferred.email,
+    name: preferred.name || fallback.name,
+    phone: preferred.phone || fallback.phone,
+    amountPayable: preferred.amountPayable || fallback.amountPayable,
+    firstPayment: preferred.firstPayment || fallback.firstPayment,
+    secondPayment: preferred.secondPayment || fallback.secondPayment,
+    thirdPayment: preferred.thirdPayment || fallback.thirdPayment,
+    paymentInfo: preferred.paymentInfo || fallback.paymentInfo,
+    sourcePriority: Math.max(existing.sourcePriority, incoming.sourcePriority),
+  };
+}
+
+function paymentStatusPaymentRowToValues_(record) {
+  return [
+    record.email,
+    record.name,
+    record.phone,
+    record.amountPayable,
+    record.firstPayment || '',
+    record.secondPayment || '',
+    record.thirdPayment || '',
+    '',
+    '',
+    record.paymentInfo,
+  ];
+}
+
+function paymentStatusRepairLegacyRows_(sheet) {
+  const summary = { migrated: 0, duplicatesRemoved: 0 };
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return summary;
+
+  const range = sheet.getRange(2, 1, lastRow - 1, PAYMENT_STATUS_HEADERS.length);
+  const rows = range.getValues();
+  const displayRows = range.getDisplayValues();
+  const output = [];
+  const emailToOutputIndex = new Map();
+  let needsRewrite = false;
+
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index];
+    const displayRow = displayRows[index];
+    const emailInFirstColumn = paymentStatusLooksLikeEmail_(row[0]);
+    const emailInSecondColumn = paymentStatusLooksLikeEmail_(row[1]);
+
+    if (!emailInFirstColumn && !emailInSecondColumn) {
+      output.push(row.slice(0, PAYMENT_STATUS_HEADERS.length));
+      continue;
+    }
+
+    const isLegacyLayout = !emailInFirstColumn && emailInSecondColumn;
+    if (isLegacyLayout) {
+      summary.migrated++;
+      needsRewrite = true;
+    }
+
+    const canonical = paymentStatusCanonicalPaymentRow_(row, displayRow, isLegacyLayout);
+    const existingIndex = emailToOutputIndex.get(canonical.email);
+    if (existingIndex == null) {
+      emailToOutputIndex.set(canonical.email, output.length);
+      output.push(canonical);
+    } else {
+      output[existingIndex] = paymentStatusMergePaymentRows_(output[existingIndex], canonical);
+      summary.duplicatesRemoved++;
+      needsRewrite = true;
+    }
+  }
+
+  if (!needsRewrite) return summary;
+
+  const outputValues = output.map((item) =>
+    Array.isArray(item) ? item : paymentStatusPaymentRowToValues_(item)
+  );
+  range.clearContent();
+  if (outputValues.length > 0) {
+    sheet.getRange(2, 1, outputValues.length, PAYMENT_STATUS_HEADERS.length)
+      .setValues(outputValues);
+  }
+  return summary;
+}
+
 function paymentStatusEnsureSheet_(workbook) {
   let sheet = workbook.getSheetByName(PAYMENT_STATUS_SHEETS.PAYMENT);
   if (!sheet) sheet = workbook.insertSheet(PAYMENT_STATUS_SHEETS.PAYMENT);
@@ -140,9 +245,11 @@ function paymentStatusEnsureSheet_(workbook) {
   sheet.getRange(1, 1, 1, PAYMENT_STATUS_HEADERS.length)
     .setValues([PAYMENT_STATUS_HEADERS])
     .setFontWeight('bold')
-    .setFontColor('#ffffff')
-    .setBackground('#2f6b57');
+      .setFontColor('#ffffff')
+      .setBackground('#2f6b57');
   sheet.setFrozenRows(1);
+
+  paymentStatusRepairLegacyRows_(sheet);
 
   const columnWidths = [230, 250, 180, 140, 130, 130, 130, 140, 140, 190];
   for (let index = 0; index < columnWidths.length; index++) {

@@ -60,6 +60,18 @@ class FakeRange {
     return this.setValues([[value]]);
   }
 
+  clearContent() {
+    for (let rowOffset = 0; rowOffset < this.numRows; rowOffset++) {
+      for (let columnOffset = 0; columnOffset < this.numColumns; columnOffset++) {
+        const row = this.row + rowOffset;
+        const column = this.column + columnOffset;
+        delete this.sheet.formulas[`${columnLetter(column)}${row}`];
+        this.sheet.writeCell_(row, column, '');
+      }
+    }
+    return this;
+  }
+
   setFormula(formula) {
     const key = `${columnLetter(this.column)}${this.row}`;
     this.sheet.formulas[key] = formula;
