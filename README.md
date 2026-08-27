@@ -1,10 +1,10 @@
-# Data School SE Automations
+# EA Apps Script Automations
 
-Automation repo for Data School workflows.
+Automation repository for EduBridge Academy Google Apps Script projects.
 
 ## Folder Layout
 
-- `Source/appsscript.json` (single manifest for this project)
+- `Source/appsscript.json` (Data School project manifest)
 - `Source/1 - Payment Reminder.js`
 - `Source/2 - Admissions Workbook Builder.js`
 - `Source/3 - Certificate Email Portfolio Report.js`
@@ -13,16 +13,21 @@ Automation repo for Data School workflows.
 - `Source/6 - Cohort Welcome Follow-up Email.js`
 - `Source/7 - Payment Status Automation.js`
 - `Source/8 - Admissions Email Automation.js`
+- `Source/9 - Sept 5 Reminder Campaign.js`
+- `projects/project-finance-automations/.clasp.json` (Project Finance deployment target)
+- `projects/project-finance-automations/Source/Code.js` (Project Finance cohort automation)
+- `projects/project-finance-automations/Source/appsscript.json` (Project Finance manifest)
 - `tests/` (dependency-free Node tests for payment rules and spreadsheet behavior)
 - `artifacts/` (design and phased implementation records)
+- `docs/superpowers/` (approved designs and implementation plans)
 
-## Single Project Setup
+## Multiple Apps Script Projects
 
-This repo is now configured as one Apps Script project so all scripts appear together in one Apps Script editor.
+Each Google Apps Script project has its own clasp configuration. Always run clasp from the correct directory.
 
-- `.clasp.json` uses one `scriptId`
-- `.clasp.json` uses `rootDir = Source`
-- There is only one active clasp config file
+- The repository-root `.clasp.json` deploys the Data School files in `Source/`.
+- `projects/project-finance-automations/.clasp.json` deploys only Project Finance files in `projects/project-finance-automations/Source/`.
+- Never copy one project's script ID into another project's `.clasp.json`.
 
 ## Script ID Note
 
@@ -30,7 +35,7 @@ This repo is now configured as one Apps Script project so all scripts appear tog
 - If you bind the same codebase to another spreadsheet, it will get a different `scriptId`
 - Same code can be pushed to multiple spreadsheets, but each bound project is a separate Apps Script project
 
-## Safe Push Commands
+## Safe Data School Push Commands
 
 ```powershell
 clasp.cmd status
@@ -42,6 +47,60 @@ clasp.cmd push
 If clasp reports `Skipping push` after an intentional verified change, use `clasp.cmd push --force` only after confirming `.clasp.json` contains the intended script ID.
 
 On Windows PowerShell, use `clasp.cmd` because the local script execution policy may block `clasp.ps1`.
+
+## Project Finance Cohort Automation
+
+### Deployment target
+
+- Apps Script project: `Project Finance Automations`
+- Script ID: `1x06LwqrZbmsqx5CIBROOq6tM4DW_lw_IkoCkFU9l7248x90-gJYGIDRr`
+- Local project: `projects/project-finance-automations`
+
+From the Project Finance directory, verify the target before every push:
+
+```powershell
+cd projects/project-finance-automations
+clasp.cmd status
+clasp.cmd push
+```
+
+The status command must list only `Source/Code.js` and `Source/appsscript.json`.
+
+### Spreadsheet controls
+
+Reload the Project Finance spreadsheet after deployment. The **Project Finance** menu provides:
+
+- **Set Up Cohort Sheets**: renames `Paid` to `Cohort 1` and creates `Cohort 2`. It is safe to run again.
+- **Refresh Cohort 2**: completely rebuilds `Cohort 2` from the latest `Form Responses 1` data.
+
+Refresh copies only these source columns:
+
+1. First `Email Address` (source column B)
+2. `Full Name` (source column C)
+3. Second `Email Address` (source column D)
+4. `Phone Number` (source column E)
+
+It excludes red-shaded responses, people whose first or second normalized email appears in `Cohort 1` column B, duplicate applicants, and rows without either email. Yellow, blue and uncoloured rows remain eligible. Source colours are not copied.
+
+Each refresh reports the number imported and the number excluded as red, paid, duplicate or missing-email records. It does not edit `Form Responses 1` or `Cohort 1`.
+
+### Optional visible buttons
+
+To add a visible Google Sheets button:
+
+1. Select `Insert > Drawing` and create a labelled shape.
+2. Save and position it in the spreadsheet.
+3. Open its three-dot menu and choose `Assign script`.
+4. Assign `setupProjectFinanceCohorts` for setup or `refreshProjectFinanceCohort2` for refresh, without parentheses.
+
+### Manual test checklist
+
+1. Run **Set Up Cohort Sheets** and confirm `Paid` becomes `Cohort 1` and `Cohort 2` appears.
+2. Run **Refresh Cohort 2** and reconcile the displayed counts.
+3. Confirm red-shaded and paid people are absent.
+4. Confirm eligible yellow, blue and uncoloured people are present.
+5. Confirm Cohort 2 contains only the four approved columns and no copied source colours.
+6. Run both commands again and confirm no duplicate tabs or applicants appear.
 
 ## Admissions Features
 
