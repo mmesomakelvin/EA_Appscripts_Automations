@@ -91,3 +91,152 @@ function projectFinanceBuildCohort2Rows_(values, backgrounds, paidEmails) {
 
   return { rows: rows, counts: counts };
 }
+
+function projectFinanceSetupSheets_(spreadsheet) {
+  var paid = spreadsheet.getSheetByName(PROJECT_FINANCE_PAID_SHEET);
+  var cohort1 = spreadsheet.getSheetByName(PROJECT_FINANCE_COHORT_1_SHEET);
+
+  if (paid && cohort1) {
+    throw new Error(
+      'Both Paid and Cohort 1 exist. Resolve the duplicate tabs before setup.'
+    );
+  }
+
+  if (!paid && !cohort1) {
+    throw new Error('Neither Paid nor Cohort 1 exists.');
+  }
+
+  var renamed = false;
+  if (paid) {
+    paid.setName(PROJECT_FINANCE_COHORT_1_SHEET);
+    cohort1 = paid;
+    renamed = true;
+  }
+
+  var cohort2 = spreadsheet.getSheetByName(PROJECT_FINANCE_COHORT_2_SHEET);
+  var created = false;
+  if (!cohort2) {
+    spreadsheet.insertSheet(PROJECT_FINANCE_COHORT_2_SHEET);
+    created = true;
+  }
+
+  return { renamed: renamed, created: created };
+}
+
+function projectFinanceRefresh_(spreadsheet) {
+  var formSheet = spreadsheet.getSheetByName(PROJECT_FINANCE_FORM_SHEET);
+  var cohort1 = spreadsheet.getSheetByName(PROJECT_FINANCE_COHORT_1_SHEET);
+  var cohort2 = spreadsheet.getSheetByName(PROJECT_FINANCE_COHORT_2_SHEET);
+
+  if (!formSheet) {
+    throw new Error('Form Responses 1 was not found.');
+  }
+  if (!cohort1) {
+    throw new Error('Cohort 1 was not found. Run Set Up Cohort Sheets first.');
+  }
+  if (!cohort2) {
+    throw new Error('Cohort 2 was not found. Run Set Up Cohort Sheets first.');
+  }
+
+  var paidRowCount = Math.max(cohort1.getLastRow() - 1, 0);
+  var paidEmails = paidRowCount
+    ? cohort1
+      .getRange(2, 2, paidRowCount, 1)
+      .getDisplayValues()
+      .map(function (row) { return row[0]; })
+    : [];
+
+  var formRowCount = Math.max(formSheet.getLastRow() - 1, 0);
+  var formValues = formRowCount
+    ? formSheet.getRange(2, 1, formRowCount, 5).getDisplayValues()
+    : [];
+  var formBackgrounds = formRowCount
+    ? formSheet
+      .getRange(
+        2,
+        1,
+        formRowCount,
+        Math.max(formSheet.getLastColumn(), 5)
+      )
+      .getBackgrounds()
+    : [];
+
+  var result = projectFinanceBuildCohort2Rows_(
+    formValues,
+    formBackgrounds,
+    paidEmails
+  );
+
+  cohort2.getDataRange().clearContent();
+  cohort2
+    .getRange(1, 1, 1, PROJECT_FINANCE_OUTPUT_HEADERS.length)
+    .setValues([PROJECT_FINANCE_OUTPUT_HEADERS])
+    .setFontWeight('bold');
+
+  if (result.rows.length) {
+    cohort2
+      .getRange(2, 1, result.rows.length, PROJECT_FINANCE_OUTPUT_HEADERS.length)
+      .setValues(result.rows);
+  }
+
+  cohort2.setFrozenRows(1);
+  return result;
+}
+
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('Project Finance')
+    .addItem('Set Up Cohort Sheets', 'setupProjectFinanceCohorts')
+    .addItem('Refresh Cohort 2', 'refreshProjectFinanceCohort2')
+    .addToUi();
+}
+
+function setupProjectFinanceCohorts() {
+  try {
+    var result = projectFinanceSetupSheets_(
+      SpreadsheetApp.getActiveSpreadsheet()
+    );
+    SpreadsheetApp.getUi().alert(
+      'Project Finance setup complete.\n' +
+      (result.renamed
+        ? 'Paid was renamed to Cohort 1.\n'
+        : 'Cohort 1 was already ready.\n') +
+      (result.created
+        ? 'Cohort 2 was created.'
+        : 'Cohort 2 already existed.')
+    );
+  } catch (error) {
+    SpreadsheetApp.getUi().alert('Setup stopped: ' + error.message);
+    throw error;
+  }
+}
+
+function refreshProjectFinanceCohort2() {
+  var lock = LockService.getDocumentLock();
+  if (!lock.tryLock(30000)) {
+    SpreadsheetApp.getUi().alert(
+      'Another Cohort 2 refresh is running. Try again shortly.'
+    );
+    return;
+  }
+
+  try {
+    var result = projectFinanceRefresh_(
+      SpreadsheetApp.getActiveSpreadsheet()
+    );
+    var counts = result.counts;
+    SpreadsheetApp.getUi().alert(
+      'Cohort 2 refreshed.\n' +
+      'Imported: ' + counts.imported + '\n' +
+      'Excluded - red: ' + counts.red + '\n' +
+      'Excluded - paid: ' + counts.paid + '\n' +
+      'Excluded - duplicates: ' + counts.duplicate + '\n' +
+      'Excluded - missing email: ' + counts.missingEmail
+    );
+  } catch (error) {
+    SpreadsheetApp.getUi().alert('Refresh stopped: ' + error.message);
+    throw error;
+  } finally {
+    lock.releaseLock();
+  }
+}
