@@ -22,9 +22,9 @@ This phase must not add a production-send command or send to participant email a
 
 | Controlled recipient | Required scenario | Required track coverage |
 | --- | --- | --- |
-| `victoriaobiokwu1@gmail.com` | Attendance Certificate plus Feedback | School of Management Consulting |
-| `mmesomakelvin@gmail.com` | Proficiency Certificate plus Feedback | School of Finance |
-| `ogehuzezi@gmail.com` | Attendance and Proficiency Certificates plus Feedback | Either available track; prefer School of Finance |
+| `victoriaobiokwu1@gmail.com` | Certificate of Attendance plus Feedback | School of Management Consulting |
+| `mmesomakelvin@gmail.com` | Certificate of Proficiency plus Feedback | School of Finance |
+| `ogehuzezi@gmail.com` | Certificate of Attendance, Certificate of Proficiency, and Feedback | Either available track; prefer School of Finance |
 
 The selected participant name and document URLs remain real so the test exercises Drive access and attachment assembly. No participant's real email address is copied to the test tab.
 
@@ -36,9 +36,9 @@ The test tab will contain these columns in order:
 2. `Name`
 3. `Track`
 4. `Completion`
-5. `Attendance Certificate`
+5. `Certificate of Attendance`
 6. `Proficiency`
-7. `Proficiency Certificate`
+7. `Certificate of Proficiency`
 8. `Feedback`
 9. `Test Scenario`
 10. `Certificate Email Status`
@@ -50,10 +50,11 @@ Rebuilding the test tab intentionally clears its previous test-delivery status. 
 
 The YES/NO decision columns are authoritative:
 
-- `Completion = YES`: attach the Attendance Certificate URL from the same row. A missing Attendance Certificate URL makes that test row invalid and it is not sent.
-- `Completion != YES`: do not attach an Attendance Certificate, even if a URL is accidentally present.
-- `Proficiency = YES`: attach the Proficiency Certificate URL from the same row. A missing Proficiency Certificate URL makes that test row invalid and it is not sent.
-- `Proficiency != YES`: do not attach a Proficiency Certificate, even if a URL is accidentally present.
+- `Completion = YES`: attach the Certificate of Attendance URL from the same row. A missing Certificate of Attendance URL makes that test row invalid and it is not sent.
+- `Completion = NO`: do not attach a Certificate of Attendance, even if a URL is accidentally present.
+- `Proficiency = YES`: attach the Certificate of Proficiency URL from the same row. A missing Certificate of Proficiency URL makes that test row invalid and it is not sent.
+- `Proficiency = NO`: do not attach a Certificate of Proficiency, even if a URL is accidentally present.
+- Values other than an explicit case-insensitive `YES` are not treated as certificate eligibility.
 - A nonblank Feedback URL other than `Not Sure` is attached to every eligible test message.
 - A Feedback-only row is eligible when it has no earned certificate but has a valid Feedback URL.
 - A row with no eligible certificate and no valid Feedback URL is skipped.
@@ -81,8 +82,8 @@ The plain-text and HTML versions will:
 2. congratulate them on the July 2026 cohort of the EduBridge Academy Global Analyst Program;
 3. state their school explicitly;
 4. list only the documents actually attached:
-   - Attendance Certificate;
-   - Proficiency Certificate;
+   - Certificate of Attendance;
+   - Certificate of Proficiency;
    - Personalized Feedback Report;
 5. explain that the documents are attached to the message;
 6. invite the recipient to reply if any detail is incorrect; and
