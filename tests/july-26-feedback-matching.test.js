@@ -29,6 +29,230 @@ function loadPureApi() {
   return context.__exports;
 }
 
+function loadRuntimeApi(globals) {
+  const source = fs.readFileSync(sourcePath, 'utf8');
+  const context = vm.createContext({ console, Set, ...globals });
+  vm.runInContext(
+    `${source}\n;this.__exports = ({
+      july26Preview_: typeof july26Preview_ === 'undefined' ? undefined : july26Preview_,
+      july26Apply_: typeof july26Apply_ === 'undefined' ? undefined : july26Apply_,
+      onOpen: typeof onOpen === 'undefined' ? undefined : onOpen,
+      previewJuly26FeedbackPdfMatches: typeof previewJuly26FeedbackPdfMatches === 'undefined' ? undefined : previewJuly26FeedbackPdfMatches,
+      applyJuly26FeedbackLinks: typeof applyJuly26FeedbackLinks === 'undefined' ? undefined : applyJuly26FeedbackLinks
+    });`,
+    context,
+    { filename: sourcePath }
+  );
+  return context.__exports;
+}
+
+function makeSheet(name, values) {
+  return {
+    name,
+    values: values.map((row) => row.slice()),
+    frozenRows: 0,
+    autoResize: null,
+    getName() {
+      return this.name;
+    },
+    getLastRow() {
+      return this.values.length;
+    },
+    getLastColumn() {
+      return Math.max(1, ...this.values.map((row) => row.length));
+    },
+    getDataRange() {
+      return this.getRange(1, 1, Math.max(this.values.length, 1), this.getLastColumn());
+    },
+    clearContents() {
+      this.values = [];
+      return this;
+    },
+    setFrozenRows(count) {
+      this.frozenRows = count;
+      return this;
+    },
+    autoResizeColumns(start, count) {
+      this.autoResize = { start, count };
+      return this;
+    },
+    getRange(row, column, numRows = 1, numColumns = 1) {
+      const sheet = this;
+      return {
+        getDisplayValues() {
+          return Array.from({ length: numRows }, (_, rowOffset) =>
+            Array.from({ length: numColumns }, (_, columnOffset) =>
+              String(sheet.values[row - 1 + rowOffset]?.[column - 1 + columnOffset] ?? '')
+            )
+          );
+        },
+        getDisplayValue() {
+          return String(sheet.values[row - 1]?.[column - 1] ?? '');
+        },
+        setValues(newValues) {
+          newValues.forEach((newRow, rowOffset) => {
+            while (sheet.values.length < row + rowOffset) sheet.values.push([]);
+            newRow.forEach((value, columnOffset) => {
+              sheet.values[row - 1 + rowOffset][column - 1 + columnOffset] = value;
+            });
+          });
+          return this;
+        },
+        setValue(value) {
+          while (sheet.values.length < row) sheet.values.push([]);
+          sheet.values[row - 1][column - 1] = value;
+          return this;
+        },
+        setFontWeight() {
+          return this;
+        },
+      };
+    },
+  };
+}
+
+function makeWorkbook(initialSheets) {
+  const workbook = {
+    sheets: new Map(),
+    getSheetByName(name) {
+      return this.sheets.get(name) || null;
+    },
+    insertSheet(name) {
+      const sheet = makeSheet(name, []);
+      this.sheets.set(name, sheet);
+      return sheet;
+    },
+  };
+  Object.entries(initialSheets).forEach(([name, values]) => {
+    workbook.sheets.set(name, makeSheet(name, values));
+  });
+  return workbook;
+}
+
+function makeFolder(fileRecords) {
+  return {
+    getFiles() {
+      let index = 0;
+      return {
+        hasNext() {
+          return index < fileRecords.length;
+        },
+        next() {
+          const record = fileRecords[index++];
+          return {
+            getId: () => record.id,
+            getName: () => record.name,
+            getUrl: () => record.url,
+            getMimeType: () => record.mimeType,
+          };
+        },
+      };
+    },
+  };
+}
+
+function makeJuly26Fixture() {
+  const headers = [
+    'S/N',
+    'Email address',
+    'Name',
+    'Track',
+    'Attendance Certificate',
+    'Completion',
+    'Proficiency',
+    'Proficiency Certificate',
+    'Feedback',
+  ];
+  const workbook = makeWorkbook({
+    Finance: [
+      headers,
+      [1, 'abayomi@example.com', 'Abayomi Musiliu', 'School of Finance', '', '', '', '', ''],
+      [2, 'preserved@example.com', 'Preserved Person', 'School of Finance', '', '', '', '', 'existing-url'],
+    ],
+    'Management Consulting': [
+      headers,
+      [1, 'ade@example.com', 'Ade Nurudeen', 'School of Management Consulting', '', '', '', '', ''],
+      [2, 'missing@example.com', 'Missing Person', 'School of Management Consulting', '', '', '', '', ''],
+    ],
+  });
+  const folder = makeFolder([
+    {
+      id: 'finance-pdf',
+      name: 'Musiliu Abayomi - Feedback Report.pdf',
+      url: 'https://drive.google.com/file/d/finance-pdf/view',
+      mimeType: 'application/pdf',
+    },
+    {
+      id: 'consulting-pdf',
+      name: 'Nurudeen Ade.pdf',
+      url: 'https://drive.google.com/file/d/consulting-pdf/view',
+      mimeType: 'application/pdf',
+    },
+    {
+      id: 'preserved-pdf',
+      name: 'Preserved Person.pdf',
+      url: 'https://drive.google.com/file/d/preserved-pdf/view',
+      mimeType: 'application/pdf',
+    },
+    {
+      id: 'orphan-pdf',
+      name: 'Unlisted Graduate.pdf',
+      url: 'https://drive.google.com/file/d/orphan-pdf/view',
+      mimeType: 'application/pdf',
+    },
+  ]);
+  return { workbook, folder };
+}
+
+function makePublicRuntime(workbook, folder) {
+  const ui = {
+    alerts: [],
+    menus: [],
+    alert(message) {
+      this.alerts.push(message);
+    },
+    createMenu(name) {
+      const menu = {
+        name,
+        items: [],
+        addItem(label, handler) {
+          this.items.push({ label, handler });
+          return this;
+        },
+        addToUi() {
+          ui.menus.push(this);
+          return this;
+        },
+      };
+      return menu;
+    },
+  };
+  const lock = {
+    waitMilliseconds: null,
+    released: false,
+    tryLock(milliseconds) {
+      this.waitMilliseconds = milliseconds;
+      return true;
+    },
+    releaseLock() {
+      this.released = true;
+    },
+  };
+  const api = loadRuntimeApi({
+    SpreadsheetApp: {
+      getUi: () => ui,
+      openById: () => workbook,
+    },
+    DriveApp: {
+      getFolderById: () => folder,
+    },
+    LockService: {
+      getScriptLock: () => lock,
+    },
+  });
+  return { api, ui, lock };
+}
+
 test('normalizes punctuation case extension boilerplate and name order', () => {
   const api = loadPureApi();
 
@@ -145,4 +369,107 @@ test('preserves an existing Feedback value and does not consume its candidate PD
     preserved: 1,
     unused: 1,
   });
+});
+
+test('preview rebuilds the review sheet without changing participant Feedback cells', () => {
+  const api = loadRuntimeApi({});
+  const fixture = makeJuly26Fixture();
+
+  const result = api.july26Preview_(fixture.workbook, fixture.folder);
+
+  assert.equal(fixture.workbook.getSheetByName('Finance').values[1][8], '');
+  assert.equal(
+    fixture.workbook.getSheetByName('Management Consulting').values[1][8],
+    ''
+  );
+  assert.equal(
+    fixture.workbook.getSheetByName('Feedback PDF Match Review').values[0][0],
+    'Participant Tab'
+  );
+  assert.equal(result.counts.matched, 2);
+  assert.equal(result.counts.notSure, 1);
+  assert.equal(result.counts.preserved, 1);
+});
+
+test('preview records the filename and URL of every PDF including unused files', () => {
+  const api = loadRuntimeApi({});
+  const fixture = makeJuly26Fixture();
+
+  api.july26Preview_(fixture.workbook, fixture.folder);
+
+  const reviewRows = fixture.workbook.getSheetByName('Feedback PDF Match Review').values;
+  const pdfUrls = reviewRows
+    .slice(1)
+    .map((row) => row[5])
+    .filter(Boolean);
+  assert.deepEqual(pdfUrls.sort(), [
+    'https://drive.google.com/file/d/consulting-pdf/view',
+    'https://drive.google.com/file/d/finance-pdf/view',
+    'https://drive.google.com/file/d/orphan-pdf/view',
+    'https://drive.google.com/file/d/preserved-pdf/view',
+  ]);
+  assert.ok(
+    reviewRows.some(
+      (row) =>
+        row[4] === 'Unlisted Graduate.pdf' &&
+        row[6] === 'Not Sure' &&
+        /unique participant match/i.test(row[7])
+    )
+  );
+});
+
+test('apply writes only blank Feedback cells and preserves existing values', () => {
+  const api = loadRuntimeApi({});
+  const fixture = makeJuly26Fixture();
+
+  const result = api.july26Apply_(fixture.workbook, fixture.folder);
+
+  assert.equal(
+    fixture.workbook.getSheetByName('Finance').values[1][8],
+    'https://drive.google.com/file/d/finance-pdf/view'
+  );
+  assert.equal(
+    fixture.workbook.getSheetByName('Finance').values[2][8],
+    'existing-url'
+  );
+  assert.equal(
+    fixture.workbook.getSheetByName('Management Consulting').values[2][8],
+    'Not Sure'
+  );
+  assert.equal(result.counts.preserved, 1);
+});
+
+test('missing required Feedback header stops before creating a review sheet', () => {
+  const api = loadRuntimeApi({});
+  const fixture = makeJuly26Fixture();
+  fixture.workbook.getSheetByName('Finance').values[0][8] = 'Comments';
+
+  assert.throws(
+    () => api.july26Preview_(fixture.workbook, fixture.folder),
+    /exactly one "Feedback" header/i
+  );
+  assert.equal(fixture.workbook.getSheetByName('Feedback PDF Match Review'), null);
+});
+
+test('menu exposes preview and apply controls and public preview releases its lock', () => {
+  const fixture = makeJuly26Fixture();
+  const runtime = makePublicRuntime(fixture.workbook, fixture.folder);
+
+  runtime.api.onOpen();
+  runtime.api.previewJuly26FeedbackPdfMatches();
+
+  assert.equal(runtime.ui.menus[0].name, 'July 26 Certificates');
+  assert.deepEqual(runtime.ui.menus[0].items, [
+    {
+      label: 'Preview Feedback PDF Matches',
+      handler: 'previewJuly26FeedbackPdfMatches',
+    },
+    {
+      label: 'Apply Confirmed Feedback Links',
+      handler: 'applyJuly26FeedbackLinks',
+    },
+  ]);
+  assert.equal(runtime.lock.waitMilliseconds, 30000);
+  assert.equal(runtime.lock.released, true);
+  assert.match(runtime.ui.alerts[0], /Matched: 2/);
 });

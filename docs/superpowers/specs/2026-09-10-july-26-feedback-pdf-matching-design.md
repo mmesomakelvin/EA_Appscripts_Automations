@@ -92,12 +92,12 @@ The preview is an audit trail. It lets the user inspect every proposed assignmen
 
 - Existing nonblank `Feedback` cells will never be overwritten.
 - The script will validate both tab names and required headers before any write.
-- A document lock will prevent simultaneous runs.
+- A script lock will prevent simultaneous runs from this standalone Apps Script project.
 - The script will prepare the complete result before modifying the review tab or participant tabs.
 - Only files with PDF MIME type will be considered.
 - Each PDF can be assigned to at most one participant.
 - Each participant can receive at most one PDF URL.
-- Files that match nobody will appear in the execution summary as unused PDFs.
+- Files that match nobody will appear in the review tab with their filenames and URLs, and in the execution summary as unused PDFs.
 - A result dialog will show matched, uncertain, preserved, missing and unused counts.
 
 ## Error handling
@@ -109,7 +109,7 @@ The script will stop with a clear message when:
 - either participant tab is missing;
 - a required `Name` or `Feedback` header is missing or duplicated;
 - no PDF files are found; or
-- another matching run currently holds the document lock.
+- another matching run currently holds the script lock.
 
 No partial participant-link write will occur after a validation failure.
 

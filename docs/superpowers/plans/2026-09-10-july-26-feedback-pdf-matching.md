@@ -296,7 +296,7 @@ function july26ApplyAssignments_(spreadsheet, result) {
 }
 ```
 
-Public functions will obtain the configured spreadsheet and folder, acquire the document lock for 30 seconds, call the pure/adaptor helpers, display exact summary counts, and release the lock in `finally`. `onOpen()` will add exactly the two approved menu actions.
+Public functions will obtain the configured spreadsheet and folder, acquire the script lock for 30 seconds, call the pure/adaptor helpers, display exact summary counts, and release the lock in `finally`. `onOpen()` will add exactly the two approved menu actions. The review writer will append every unused PDF as a `Not Sure` row so its filename and Drive URL remain visible for manual reconciliation.
 
 - [ ] **Step 4: Run the focused and full test suites**
 
