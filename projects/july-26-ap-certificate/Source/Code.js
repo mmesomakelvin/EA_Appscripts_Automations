@@ -487,7 +487,7 @@ function july26Apply_(spreadsheet, folder) {
   return result;
 }
 
-function july26BuildCertificateTestSheet_(spreadsheet) {
+function july26BuildCertificateTestSheet_(spreadsheet, folder) {
   var finance = spreadsheet.getSheetByName('Finance');
   if (!finance) throw new Error('Required tab not found: Finance');
 
@@ -498,28 +498,51 @@ function july26BuildCertificateTestSheet_(spreadsheet) {
   july26HeaderIndex_(headers, 'Email address');
   var nameIndex = july26HeaderIndex_(headers, 'Name');
   var attendanceIndex = july26HeaderIndex_(headers, 'Attendance Certificate');
+  var completionIndex = july26HeaderIndex_(headers, 'Completion');
+  var proficiencyStatusIndex = july26HeaderIndex_(headers, 'Proficiency');
   var proficiencyIndex = july26HeaderIndex_(headers, 'Proficiency Certificate');
   var feedbackIndex = july26HeaderIndex_(headers, 'Feedback');
+  var matchedFeedbackByRow = Object.create(null);
+  if (folder) {
+    july26PrepareResult_(spreadsheet, folder).assignments.forEach(function (assignment) {
+      var value = String(assignment.value || '').trim();
+      if (
+        assignment.tabName === 'Finance' &&
+        value &&
+        value.toLowerCase() !== 'not sure'
+      ) {
+        matchedFeedbackByRow[assignment.rowNumber] = value;
+      }
+    });
+  }
   var selected = {
     attendanceOnly: null,
     proficiencyOnly: null,
     both: null
   };
 
-  values.slice(1).some(function (row) {
-    var feedback = String(row[feedbackIndex] || '').trim();
+  values.slice(1).some(function (row, index) {
+    var feedback = String(row[feedbackIndex] || '').trim() ||
+      matchedFeedbackByRow[index + 2] || '';
     if (!feedback || feedback.toLowerCase() === 'not sure') return false;
 
-    var attendance = String(row[attendanceIndex] || '').trim();
-    var proficiency = String(row[proficiencyIndex] || '').trim();
-    var scenarioKey = attendance && proficiency
+    var completed = String(row[completionIndex] || '').trim().toUpperCase() === 'YES';
+    var proficient = String(row[proficiencyStatusIndex] || '').trim().toUpperCase() === 'YES';
+    var attendance = completed ? String(row[attendanceIndex] || '').trim() : '';
+    var proficiency = proficient ? String(row[proficiencyIndex] || '').trim() : '';
+    var scenarioKey = completed && proficient
       ? 'both'
-      : attendance
+      : completed
         ? 'attendanceOnly'
-        : proficiency
+        : proficient
           ? 'proficiencyOnly'
           : '';
-    if (!scenarioKey || selected[scenarioKey]) return false;
+    if (
+      !scenarioKey ||
+      selected[scenarioKey] ||
+      (completed && !attendance) ||
+      (proficient && !proficiency)
+    ) return false;
 
     var scenarioLabel = scenarioKey === 'both'
       ? 'Both certificates + feedback'
@@ -640,7 +663,8 @@ function buildJuly26CertificateTestSheet() {
 
   try {
     var spreadsheet = SpreadsheetApp.openById(JULY26_SPREADSHEET_ID);
-    var result = july26BuildCertificateTestSheet_(spreadsheet);
+    var folder = DriveApp.getFolderById(JULY26_FOLDER_ID);
+    var result = july26BuildCertificateTestSheet_(spreadsheet, folder);
     ui.alert(
       'Certificate Send Test sheet rebuilt from Finance.\n' +
       'Attendance only: ' + result.counts.attendanceOnly + '\n' +

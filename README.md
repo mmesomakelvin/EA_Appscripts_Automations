@@ -146,8 +146,8 @@ Reload the spreadsheet after deployment. The **July 26 Certificates** menu conta
 
 3. **Build Certificate Send Test Sheet**
    - Rebuilds `Certificate Send Test` from real `Finance` rows.
-   - Selects up to one attendance-only case, one proficiency-only case, and one case with both certificates.
-   - Includes only participants with a nonblank Feedback value other than `Not Sure`.
+   - Uses the `Completion` and `Proficiency` YES/NO columns to select one attendance-only case, one proficiency-only case, and one case with both certificates.
+   - Uses an existing confirmed Feedback link or safely matches the participant's Feedback PDF during the build, so the Finance Feedback column does not have to be populated first.
    - Replaces only the recipient email for safe testing: attendance-only uses `victoriaobiokwu1@gmail.com`, proficiency-only uses `mmesomakelvin@gmail.com`, and both certificates uses `ogehuzezi@gmail.com`.
    - Sends no email.
 

@@ -47,8 +47,8 @@ The first phase will contain:
 
 3. **Build Certificate Send Test Sheet**
    - Rebuild a non-sending `Certificate Send Test` tab from real `Finance` rows.
-   - Select up to one attendance-only participant, one proficiency-only participant, and one participant with both certificates.
-   - Include only participants whose Feedback value is present and is not `Not Sure`.
+   - Use the `Completion` and `Proficiency` YES/NO columns to select up to one attendance-only participant, one proficiency-only participant, and one participant with both certificates.
+   - Include only participants whose existing or freshly matched Feedback value is present and is not `Not Sure`; building the test sheet must not require the Finance Feedback column to be populated first.
    - Keep each selected participant's name, certificate URLs and Feedback URL, but substitute the recipient emails as follows: attendance-only → `victoriaobiokwu1@gmail.com`; proficiency-only → `mmesomakelvin@gmail.com`; both certificates → `ogehuzezi@gmail.com`.
 
 No function in this phase will call Gmail or send messages.

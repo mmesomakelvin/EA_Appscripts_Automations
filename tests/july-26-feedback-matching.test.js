@@ -518,10 +518,10 @@ test('builds a non-sending certificate test sheet from qualifying Finance rows',
   const workbook = makeWorkbook({
     Finance: [
       headers,
-      [1, 'attendance@example.com', 'Attendance Person', '', 'attendance-url', '', '', '', 'feedback-1-url'],
-      [2, 'proficiency@example.com', 'Proficiency Person', '', '', '', '', 'proficiency-url', 'feedback-2-url'],
-      [3, 'both@example.com', 'Both Person', '', 'attendance-both-url', '', '', 'proficiency-both-url', 'feedback-3-url'],
-      [4, 'missing@example.com', 'Missing Feedback', '', 'attendance-missing-url', '', '', 'proficiency-missing-url', ''],
+      [1, 'attendance@example.com', 'Attendance Person', '', 'attendance-url', 'YES', 'NO', '', 'feedback-1-url'],
+      [2, 'proficiency@example.com', 'Proficiency Person', '', 'attendance-unused', 'NO', 'YES', 'proficiency-url', 'feedback-2-url'],
+      [3, 'both@example.com', 'Both Person', '', 'attendance-both-url', 'YES', 'YES', 'proficiency-both-url', 'feedback-3-url'],
+      [4, 'missing@example.com', 'Missing Feedback', '', 'attendance-missing-url', 'YES', 'YES', 'proficiency-missing-url', ''],
     ],
   });
 
@@ -567,6 +567,88 @@ test('builds a non-sending certificate test sheet from qualifying Finance rows',
       'Both certificates + feedback',
     ],
   ]);
+});
+
+test('builds the certificate test sheet from matched PDFs when Finance Feedback is blank', () => {
+  const api = loadRuntimeApi({});
+  const headers = [
+    'S/N',
+    'Email address',
+    'Name',
+    'Track',
+    'Attendance Certificate',
+    'Completion',
+    'Proficiency',
+    'Proficiency Certificate',
+    'Feedback',
+  ];
+  const workbook = makeWorkbook({
+    Finance: [
+      headers,
+      [1, 'source-one@example.com', 'Attendance Person', '', 'attendance-url', 'YES', 'NO', '', ''],
+      [2, 'source-two@example.com', 'Proficiency Person', '', 'attendance-unused', 'NO', 'YES', 'proficiency-url', ''],
+      [3, 'source-three@example.com', 'Both Person', '', 'attendance-both-url', 'YES', 'YES', 'proficiency-both-url', ''],
+    ],
+    'Management Consulting': [headers],
+  });
+  const folder = makeFolder([
+    {
+      id: 'feedback-one',
+      name: 'Attendance Person - Candidate Review.pdf',
+      url: 'feedback-1-url',
+      mimeType: 'application/pdf',
+    },
+    {
+      id: 'feedback-two',
+      name: 'Proficiency Person - Candidate Review.pdf',
+      url: 'feedback-2-url',
+      mimeType: 'application/pdf',
+    },
+    {
+      id: 'feedback-three',
+      name: 'Both Person - Candidate Review.pdf',
+      url: 'feedback-3-url',
+      mimeType: 'application/pdf',
+    },
+  ]);
+
+  const result = api.july26BuildCertificateTestSheet_(workbook, folder);
+
+  assert.deepEqual({ ...result.counts }, {
+    attendanceOnly: 1,
+    proficiencyOnly: 1,
+    both: 1,
+    total: 3,
+  });
+  assert.deepEqual(
+    workbook.getSheetByName('Certificate Send Test').values.slice(1),
+    [
+      [
+        'victoriaobiokwu1@gmail.com',
+        'Attendance Person',
+        'attendance-url',
+        '',
+        'feedback-1-url',
+        'Attendance certificate + feedback',
+      ],
+      [
+        'mmesomakelvin@gmail.com',
+        'Proficiency Person',
+        '',
+        'proficiency-url',
+        'feedback-2-url',
+        'Proficiency certificate + feedback',
+      ],
+      [
+        'ogehuzezi@gmail.com',
+        'Both Person',
+        'attendance-both-url',
+        'proficiency-both-url',
+        'feedback-3-url',
+        'Both certificates + feedback',
+      ],
+    ]
+  );
 });
 
 test('preview rebuilds the review sheet without changing participant Feedback cells', () => {
