@@ -324,6 +324,11 @@ var JULY26_TEST_HEADERS = [
   'Feedback',
   'Test Scenario'
 ];
+var JULY26_TEST_EMAILS = {
+  attendanceOnly: 'victoriaobiokwu1@gmail.com',
+  proficiencyOnly: 'mmesomakelvin@gmail.com',
+  both: 'ogehuzezi@gmail.com'
+};
 
 function july26HeaderIndex_(headers, expected) {
   var normalizedExpected = String(expected).trim().toLowerCase();
@@ -490,7 +495,7 @@ function july26BuildCertificateTestSheet_(spreadsheet) {
   if (!values.length) throw new Error('Required header row is missing in Finance.');
 
   var headers = values[0];
-  var emailIndex = july26HeaderIndex_(headers, 'Email address');
+  july26HeaderIndex_(headers, 'Email address');
   var nameIndex = july26HeaderIndex_(headers, 'Name');
   var attendanceIndex = july26HeaderIndex_(headers, 'Attendance Certificate');
   var proficiencyIndex = july26HeaderIndex_(headers, 'Proficiency Certificate');
@@ -523,7 +528,7 @@ function july26BuildCertificateTestSheet_(spreadsheet) {
         : 'Proficiency certificate + feedback';
 
     selected[scenarioKey] = [
-      row[emailIndex],
+      JULY26_TEST_EMAILS[scenarioKey],
       row[nameIndex],
       attendance,
       proficiency,

@@ -24,7 +24,7 @@
 - Each PDF and each participant may be assigned at most once.
 - This phase must not reference GmailApp, MailApp, or any email-sending API.
 - `Candidate Review` filename boilerplate, unique missing-middle-name cases and small spelling/transposition differences must be handled by cautious fuzzy matching; close competing matches remain `Not Sure`.
-- The non-sending test sheet must be built from real `Finance` rows and cover attendance-only, proficiency-only and both-certificate cases when qualifying rows exist; every selected row must have Feedback.
+- The non-sending test sheet must be built from real `Finance` rows and cover attendance-only, proficiency-only and both-certificate cases when qualifying rows exist; every selected row must have Feedback. It must replace only the email with the controlled recipients `victoriaobiokwu1@gmail.com`, `mmesomakelvin@gmail.com`, and `ogehuzezi@gmail.com`, respectively.
 
 ---
 

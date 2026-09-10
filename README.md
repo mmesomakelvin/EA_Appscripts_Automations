@@ -148,6 +148,7 @@ Reload the spreadsheet after deployment. The **July 26 Certificates** menu conta
    - Rebuilds `Certificate Send Test` from real `Finance` rows.
    - Selects up to one attendance-only case, one proficiency-only case, and one case with both certificates.
    - Includes only participants with a nonblank Feedback value other than `Not Sure`.
+   - Replaces only the recipient email for safe testing: attendance-only uses `victoriaobiokwu1@gmail.com`, proficiency-only uses `mmesomakelvin@gmail.com`, and both certificates uses `ogehuzezi@gmail.com`.
    - Sends no email.
 
 Review meanings:

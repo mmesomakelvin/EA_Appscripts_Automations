@@ -49,6 +49,7 @@ The first phase will contain:
    - Rebuild a non-sending `Certificate Send Test` tab from real `Finance` rows.
    - Select up to one attendance-only participant, one proficiency-only participant, and one participant with both certificates.
    - Include only participants whose Feedback value is present and is not `Not Sure`.
+   - Keep each selected participant's name, certificate URLs and Feedback URL, but substitute the recipient emails as follows: attendance-only → `victoriaobiokwu1@gmail.com`; proficiency-only → `mmesomakelvin@gmail.com`; both certificates → `ogehuzezi@gmail.com`.
 
 No function in this phase will call Gmail or send messages.
 
@@ -141,7 +142,7 @@ Manual verification will cover:
 3. Run **Preview Feedback PDF Matches** and inspect the review tab.
 4. Confirm uncertain rows show `Not Sure` and no participant tab changed during preview.
 5. Run **Apply Confirmed Feedback Links** and verify only blank Feedback cells changed.
-6. Run **Build Certificate Send Test Sheet** and verify real Finance rows cover available attendance-only, proficiency-only and both-certificate cases, all with Feedback.
+6. Run **Build Certificate Send Test Sheet** and verify real Finance rows cover available attendance-only, proficiency-only and both-certificate cases, all with Feedback and the three controlled recipient emails.
 7. Run the commands again to confirm repeat runs do not duplicate or overwrite results.
 
 ## Later email phase
