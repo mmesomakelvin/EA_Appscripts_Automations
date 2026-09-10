@@ -502,7 +502,7 @@ test('keeps close competing fuzzy names Not Sure instead of forcing a match', ()
   assert.deepEqual(result.unusedFiles.map((file) => file.id), ['ambiguous']);
 });
 
-test('builds a non-sending certificate test sheet from qualifying Finance rows', () => {
+test('builds a track-aware certificate test sheet with only controlled recipients', () => {
   const api = loadRuntimeApi({});
   const headers = [
     'S/N',
@@ -518,10 +518,13 @@ test('builds a non-sending certificate test sheet from qualifying Finance rows',
   const workbook = makeWorkbook({
     Finance: [
       headers,
-      [1, 'attendance@example.com', 'Attendance Person', '', 'attendance-url', 'YES', 'NO', '', 'feedback-1-url'],
-      [2, 'proficiency@example.com', 'Proficiency Person', '', 'attendance-unused', 'NO', 'YES', 'proficiency-url', 'feedback-2-url'],
-      [3, 'both@example.com', 'Both Person', '', 'attendance-both-url', 'YES', 'YES', 'proficiency-both-url', 'feedback-3-url'],
+      [1, 'proficiency@example.com', 'Finance Proficiency Person', 'School of Finance', 'attendance-unused', 'NO', 'YES', 'proficiency-url', 'feedback-2-url'],
+      [2, 'both@example.com', 'Finance Both Person', 'School of Finance', 'attendance-both-url', 'YES', 'YES', 'proficiency-both-url', 'feedback-3-url'],
       [4, 'missing@example.com', 'Missing Feedback', '', 'attendance-missing-url', 'YES', 'YES', 'proficiency-missing-url', ''],
+    ],
+    'Management Consulting': [
+      headers,
+      [1, 'attendance@example.com', 'Management Attendance Person', 'School of Management Consulting', 'attendance-url', 'YES', 'NO', 'proficiency-unused', 'feedback-1-url'],
     ],
   });
 
@@ -537,36 +540,60 @@ test('builds a non-sending certificate test sheet from qualifying Finance rows',
     [
       'Email address',
       'Name',
-      'Attendance Certificate',
-      'Proficiency Certificate',
+      'Track',
+      'Completion',
+      'Certificate of Attendance',
+      'Proficiency',
+      'Certificate of Proficiency',
       'Feedback',
       'Test Scenario',
+      'Certificate Email Status',
+      'Certificate Email Sent At',
     ],
     [
       'victoriaobiokwu1@gmail.com',
-      'Attendance Person',
+      'Management Attendance Person',
+      'School of Management Consulting',
+      'YES',
       'attendance-url',
+      'NO',
       '',
       'feedback-1-url',
-      'Attendance certificate + feedback',
+      'Certificate of Attendance + Feedback',
+      '',
+      '',
     ],
     [
       'mmesomakelvin@gmail.com',
-      'Proficiency Person',
+      'Finance Proficiency Person',
+      'School of Finance',
+      'NO',
       '',
+      'YES',
       'proficiency-url',
       'feedback-2-url',
-      'Proficiency certificate + feedback',
+      'Certificate of Proficiency + Feedback',
+      '',
+      '',
     ],
     [
       'ogehuzezi@gmail.com',
-      'Both Person',
+      'Finance Both Person',
+      'School of Finance',
+      'YES',
       'attendance-both-url',
+      'YES',
       'proficiency-both-url',
       'feedback-3-url',
-      'Both certificates + feedback',
+      'Both certificates + Feedback',
+      '',
+      '',
     ],
   ]);
+  assert.equal(
+    workbook.getSheetByName('Certificate Send Test').values.flat().includes('attendance@example.com'),
+    false
+  );
 });
 
 test('builds the certificate test sheet from matched PDFs when Finance Feedback is blank', () => {
@@ -585,11 +612,13 @@ test('builds the certificate test sheet from matched PDFs when Finance Feedback 
   const workbook = makeWorkbook({
     Finance: [
       headers,
-      [1, 'source-one@example.com', 'Attendance Person', '', 'attendance-url', 'YES', 'NO', '', ''],
-      [2, 'source-two@example.com', 'Proficiency Person', '', 'attendance-unused', 'NO', 'YES', 'proficiency-url', ''],
-      [3, 'source-three@example.com', 'Both Person', '', 'attendance-both-url', 'YES', 'YES', 'proficiency-both-url', ''],
+      [1, 'source-two@example.com', 'Proficiency Person', 'School of Finance', 'attendance-unused', 'NO', 'YES', 'proficiency-url', ''],
+      [2, 'source-three@example.com', 'Both Person', 'School of Finance', 'attendance-both-url', 'YES', 'YES', 'proficiency-both-url', ''],
     ],
-    'Management Consulting': [headers],
+    'Management Consulting': [
+      headers,
+      [1, 'source-one@example.com', 'Attendance Person', 'School of Management Consulting', 'attendance-url', 'YES', 'NO', '', ''],
+    ],
   });
   const folder = makeFolder([
     {
@@ -626,26 +655,41 @@ test('builds the certificate test sheet from matched PDFs when Finance Feedback 
       [
         'victoriaobiokwu1@gmail.com',
         'Attendance Person',
+        'School of Management Consulting',
+        'YES',
         'attendance-url',
+        'NO',
         '',
         'feedback-1-url',
-        'Attendance certificate + feedback',
+        'Certificate of Attendance + Feedback',
+        '',
+        '',
       ],
       [
         'mmesomakelvin@gmail.com',
         'Proficiency Person',
+        'School of Finance',
+        'NO',
         '',
+        'YES',
         'proficiency-url',
         'feedback-2-url',
-        'Proficiency certificate + feedback',
+        'Certificate of Proficiency + Feedback',
+        '',
+        '',
       ],
       [
         'ogehuzezi@gmail.com',
         'Both Person',
+        'School of Finance',
+        'YES',
         'attendance-both-url',
+        'YES',
         'proficiency-both-url',
         'feedback-3-url',
-        'Both certificates + feedback',
+        'Both certificates + Feedback',
+        '',
+        '',
       ],
     ]
   );

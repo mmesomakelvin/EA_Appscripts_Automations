@@ -319,10 +319,15 @@ var JULY26_REVIEW_HEADERS = [
 var JULY26_TEST_HEADERS = [
   'Email address',
   'Name',
-  'Attendance Certificate',
-  'Proficiency Certificate',
+  'Track',
+  'Completion',
+  'Certificate of Attendance',
+  'Proficiency',
+  'Certificate of Proficiency',
   'Feedback',
-  'Test Scenario'
+  'Test Scenario',
+  'Certificate Email Status',
+  'Certificate Email Sent At'
 ];
 var JULY26_TEST_EMAILS = {
   attendanceOnly: 'victoriaobiokwu1@gmail.com',
@@ -555,86 +560,92 @@ function july26Apply_(spreadsheet, folder) {
 }
 
 function july26BuildCertificateTestSheet_(spreadsheet, folder) {
-  var finance = spreadsheet.getSheetByName('Finance');
-  if (!finance) throw new Error('Required tab not found: Finance');
-
-  var values = finance.getDataRange().getDisplayValues();
-  if (!values.length) throw new Error('Required header row is missing in Finance.');
-
-  var headers = values[0];
-  july26HeaderIndex_(headers, 'Email address');
-  var nameIndex = july26HeaderIndex_(headers, 'Name');
-  var attendanceIndex = july26HeaderIndex_(headers, 'Attendance Certificate');
-  var completionIndex = july26HeaderIndex_(headers, 'Completion');
-  var proficiencyStatusIndex = july26HeaderIndex_(headers, 'Proficiency');
-  var proficiencyIndex = july26HeaderIndex_(headers, 'Proficiency Certificate');
-  var feedbackIndex = july26HeaderIndex_(headers, 'Feedback');
   var matchedFeedbackByRow = Object.create(null);
   if (folder) {
     july26PrepareResult_(spreadsheet, folder).assignments.forEach(function (assignment) {
       var value = String(assignment.value || '').trim();
-      if (
-        assignment.tabName === 'Finance' &&
-        value &&
-        value.toLowerCase() !== 'not sure'
-      ) {
-        matchedFeedbackByRow[assignment.rowNumber] = value;
+      if (value && value.toLowerCase() !== 'not sure') {
+        matchedFeedbackByRow[assignment.tabName + ':' + assignment.rowNumber] = value;
       }
     });
   }
-  var selected = {
-    attendanceOnly: null,
-    proficiencyOnly: null,
-    both: null
-  };
 
-  values.slice(1).some(function (row, index) {
-    var feedback = String(row[feedbackIndex] || '').trim() ||
-      matchedFeedbackByRow[index + 2] || '';
-    if (!feedback || feedback.toLowerCase() === 'not sure') return false;
+  var candidates = [];
+  JULY26_PARTICIPANT_TABS.forEach(function (tabName) {
+    var source = spreadsheet.getSheetByName(tabName);
+    if (!source) throw new Error('Required tab not found: ' + tabName);
+    var values = source.getDataRange().getDisplayValues();
+    if (!values.length) throw new Error('Required header row is missing in ' + tabName + '.');
+    var headers = values[0];
+    var nameIndex = july26HeaderIndex_(headers, 'Name');
+    var trackIndex = july26HeaderIndex_(headers, 'Track');
+    var attendanceIndex = july26HeaderIndex_(headers, 'Attendance Certificate');
+    var completionIndex = july26HeaderIndex_(headers, 'Completion');
+    var proficiencyStatusIndex = july26HeaderIndex_(headers, 'Proficiency');
+    var proficiencyIndex = july26HeaderIndex_(headers, 'Proficiency Certificate');
+    var feedbackIndex = july26HeaderIndex_(headers, 'Feedback');
 
-    var completed = String(row[completionIndex] || '').trim().toUpperCase() === 'YES';
-    var proficient = String(row[proficiencyStatusIndex] || '').trim().toUpperCase() === 'YES';
-    var attendance = completed ? String(row[attendanceIndex] || '').trim() : '';
-    var proficiency = proficient ? String(row[proficiencyIndex] || '').trim() : '';
-    var scenarioKey = completed && proficient
-      ? 'both'
-      : completed
-        ? 'attendanceOnly'
-        : proficient
-          ? 'proficiencyOnly'
-          : '';
-    if (
-      !scenarioKey ||
-      selected[scenarioKey] ||
-      (completed && !attendance) ||
-      (proficient && !proficiency)
-    ) return false;
-
-    var scenarioLabel = scenarioKey === 'both'
-      ? 'Both certificates + feedback'
-      : scenarioKey === 'attendanceOnly'
-        ? 'Attendance certificate + feedback'
-        : 'Proficiency certificate + feedback';
-
-    selected[scenarioKey] = [
-      JULY26_TEST_EMAILS[scenarioKey],
-      row[nameIndex],
-      attendance,
-      proficiency,
-      feedback,
-      scenarioLabel
-    ];
-
-    return Boolean(
-      selected.attendanceOnly && selected.proficiencyOnly && selected.both
-    );
+    values.slice(1).forEach(function (row, index) {
+      var rowNumber = index + 2;
+      var completion = String(row[completionIndex] || '').trim().toUpperCase();
+      var proficiency = String(row[proficiencyStatusIndex] || '').trim().toUpperCase();
+      var attendanceUrl = completion === 'YES' ? String(row[attendanceIndex] || '').trim() : '';
+      var proficiencyUrl = proficiency === 'YES' ? String(row[proficiencyIndex] || '').trim() : '';
+      var feedbackUrl = String(row[feedbackIndex] || '').trim() ||
+        matchedFeedbackByRow[tabName + ':' + rowNumber] || '';
+      if (!feedbackUrl || feedbackUrl.toLowerCase() === 'not sure') return;
+      if (completion === 'YES' && !attendanceUrl) return;
+      if (proficiency === 'YES' && !proficiencyUrl) return;
+      candidates.push({
+        tabName: tabName,
+        name: String(row[nameIndex] || '').trim(),
+        track: String(row[trackIndex] || '').trim() ||
+          (tabName === 'Finance' ? 'School of Finance' : 'School of Management Consulting'),
+        completion: completion,
+        attendanceUrl: attendanceUrl,
+        proficiency: proficiency,
+        proficiencyUrl: proficiencyUrl,
+        feedbackUrl: feedbackUrl
+      });
+    });
   });
 
+  function selectCandidate(tabName, completion, proficiency) {
+    return candidates.find(function (candidate) {
+      return candidate.tabName === tabName &&
+        candidate.completion === completion &&
+        candidate.proficiency === proficiency;
+    }) || null;
+  }
+
+  var selected = {
+    attendanceOnly: selectCandidate('Management Consulting', 'YES', 'NO'),
+    proficiencyOnly: selectCandidate('Finance', 'NO', 'YES'),
+    both: selectCandidate('Finance', 'YES', 'YES')
+  };
+
+  function makeTestRow(scenarioKey, scenarioLabel) {
+    var candidate = selected[scenarioKey];
+    if (!candidate) return null;
+    return [
+      JULY26_TEST_EMAILS[scenarioKey],
+      candidate.name,
+      candidate.track,
+      candidate.completion,
+      candidate.attendanceUrl,
+      candidate.proficiency,
+      candidate.proficiencyUrl,
+      candidate.feedbackUrl,
+      scenarioLabel,
+      '',
+      ''
+    ];
+  }
+
   var outputRows = [
-    selected.attendanceOnly,
-    selected.proficiencyOnly,
-    selected.both
+    makeTestRow('attendanceOnly', 'Certificate of Attendance + Feedback'),
+    makeTestRow('proficiencyOnly', 'Certificate of Proficiency + Feedback'),
+    makeTestRow('both', 'Both certificates + Feedback')
   ].filter(Boolean);
   var sheet = spreadsheet.getSheetByName(JULY26_TEST_SHEET);
   if (!sheet) sheet = spreadsheet.insertSheet(JULY26_TEST_SHEET);
