@@ -339,6 +339,10 @@ var JULY26_PROGRAM_PERIOD = 'July 2026';
 var JULY26_PROGRAM_NAME = 'Analyst Program';
 var JULY26_SIGNOFF = 'The Analyst Program Team';
 var JULY26_CONTACT_PHONE = '07030146818';
+var JULY26_REGISTRATION_SCHOOLS = [
+  'School of Finance',
+  'School of Management Consulting'
+];
 var JULY26_REGISTRATION_LINKS = {
   'School of Finance': 'https://bit.ly/3SjOT97',
   'School of Management Consulting': 'https://bit.ly/3SW3QyA'
@@ -364,11 +368,26 @@ function july26DisplayTrack_(track) {
   return value;
 }
 
-function july26RegistrationLink_(track) {
-  var display = july26DisplayTrack_(track);
-  return Object.prototype.hasOwnProperty.call(JULY26_REGISTRATION_LINKS, display)
-    ? JULY26_REGISTRATION_LINKS[display]
-    : '';
+function july26RegistrationBlock_() {
+  var text = ['Registration Links:'];
+  var html = ['Registration Links:'];
+
+  JULY26_REGISTRATION_SCHOOLS.forEach(function (school) {
+    var link = JULY26_REGISTRATION_LINKS[school];
+    text.push(school + ': ' + link);
+    html.push(
+      july26EscapeHtml_(school) + ': <a href="' + july26EscapeHtml_(link) + '">'
+        + july26EscapeHtml_(link) + '</a>'
+    );
+  });
+
+  text.push('Contact: ' + JULY26_CONTACT_PHONE);
+  html.push('Contact: ' + july26EscapeHtml_(JULY26_CONTACT_PHONE));
+
+  return {
+    text: text.join('\n'),
+    html: '<p>' + html.join('<br>') + '</p>'
+  };
 }
 
 function july26CertificateSentence_(wantsAttendance, wantsProficiency, track) {
@@ -438,7 +457,6 @@ function july26PrepareCertificateMessage_(record) {
 
   var hasCertificate = wantsAttendance || wantsProficiency;
   var bothCertificates = wantsAttendance && wantsProficiency;
-  var registrationLink = july26RegistrationLink_(record.track);
   var certificateSubject = bothCertificates
     ? 'Your Attendance and Proficiency Certificates'
     : wantsAttendance
@@ -487,19 +505,12 @@ function july26PrepareCertificateMessage_(record) {
       + "and skills you've gained will contribute significantly to your professional journey."
   );
 
-  if (registrationLink) {
-    pushParagraph(
-      'As we prepare for the next cohort of the program, we would truly appreciate your support '
-        + 'in recommending friends, colleagues, or anyone in your network who may benefit from '
-        + 'the program.'
-    );
-    blocks.push({
-      text: 'Registration Link: ' + registrationLink + '\nContact: ' + JULY26_CONTACT_PHONE,
-      html: '<p>Registration Link: <a href="' + july26EscapeHtml_(registrationLink) + '">'
-        + july26EscapeHtml_(registrationLink) + '</a><br>Contact: '
-        + july26EscapeHtml_(JULY26_CONTACT_PHONE) + '</p>'
-    });
-  }
+  pushParagraph(
+    'As we prepare for the next cohort of the program, we would truly appreciate your support '
+      + 'in recommending friends, colleagues, or anyone in your network who may benefit from '
+      + 'the program.'
+  );
+  blocks.push(july26RegistrationBlock_());
 
   pushParagraph(
     'Thank you once again for being a part of the ' + JULY26_PROGRAM_NAME + ' community.'
