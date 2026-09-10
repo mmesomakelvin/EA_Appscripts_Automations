@@ -38,7 +38,9 @@ function loadRuntimeApi(globals) {
       july26Apply_: typeof july26Apply_ === 'undefined' ? undefined : july26Apply_,
       onOpen: typeof onOpen === 'undefined' ? undefined : onOpen,
       previewJuly26FeedbackPdfMatches: typeof previewJuly26FeedbackPdfMatches === 'undefined' ? undefined : previewJuly26FeedbackPdfMatches,
-      applyJuly26FeedbackLinks: typeof applyJuly26FeedbackLinks === 'undefined' ? undefined : applyJuly26FeedbackLinks
+      applyJuly26FeedbackLinks: typeof applyJuly26FeedbackLinks === 'undefined' ? undefined : applyJuly26FeedbackLinks,
+      july26BuildCertificateTestSheet_: typeof july26BuildCertificateTestSheet_ === 'undefined' ? undefined : july26BuildCertificateTestSheet_,
+      buildJuly26CertificateTestSheet: typeof buildJuly26CertificateTestSheet === 'undefined' ? undefined : buildJuly26CertificateTestSheet
     });`,
     context,
     { filename: sourcePath }
@@ -371,6 +373,202 @@ test('preserves an existing Feedback value and does not consume its candidate PD
   });
 });
 
+test('ignores Candidate Review filename words when matching', () => {
+  const api = loadPureApi();
+  const result = api.july26BuildMatches_(
+    [
+      {
+        tabName: 'Finance',
+        rowNumber: 80,
+        name: 'Victoria Tabugbo',
+        email: 'victoria@example.com',
+        existingFeedback: '',
+      },
+    ],
+    [
+      {
+        id: 'victoria',
+        name: 'Victoria Tabugbo - Candidate Review.pdf',
+        url: 'https://drive.google.com/file/d/victoria/view',
+        mimeType: 'application/pdf',
+      },
+    ]
+  );
+
+  assert.equal(
+    result.assignments[0].value,
+    'https://drive.google.com/file/d/victoria/view'
+  );
+});
+
+test('matches a unique filename that safely omits a middle name', () => {
+  const api = loadPureApi();
+  const result = api.july26BuildMatches_(
+    [
+      {
+        tabName: 'Finance',
+        rowNumber: 76,
+        name: 'Tochi Marvieachin Madueke',
+        email: 'tochi@example.com',
+        existingFeedback: '',
+      },
+      {
+        tabName: 'Management Consulting',
+        rowNumber: 11,
+        name: 'Sobande Olajesu Elizabeth',
+        email: 'sobande@example.com',
+        existingFeedback: '',
+      },
+    ],
+    [
+      {
+        id: 'tochi',
+        name: 'Tochi Madueke - Candidate Review.pdf',
+        url: 'https://drive.google.com/file/d/tochi/view',
+        mimeType: 'application/pdf',
+      },
+      {
+        id: 'sobande',
+        name: 'Sobande Olajesu - Candidate Review.pdf',
+        url: 'https://drive.google.com/file/d/sobande/view',
+        mimeType: 'application/pdf',
+      },
+    ]
+  );
+
+  assert.equal(result.assignments[0].value, 'https://drive.google.com/file/d/tochi/view');
+  assert.equal(
+    result.assignments[1].value,
+    'https://drive.google.com/file/d/sobande/view'
+  );
+});
+
+test('matches a unique small spelling difference in a two-part name', () => {
+  const api = loadPureApi();
+  const result = api.july26BuildMatches_(
+    [
+      {
+        tabName: 'Finance',
+        rowNumber: 78,
+        name: 'Udochukwu Jideonwo',
+        email: 'udo@example.com',
+        existingFeedback: '',
+      },
+    ],
+    [
+      {
+        id: 'udo',
+        name: 'Udochukwu Jidenowo - Candidate Review.pdf',
+        url: 'https://drive.google.com/file/d/udo/view',
+        mimeType: 'application/pdf',
+      },
+    ]
+  );
+
+  assert.equal(result.assignments[0].value, 'https://drive.google.com/file/d/udo/view');
+});
+
+test('keeps close competing fuzzy names Not Sure instead of forcing a match', () => {
+  const api = loadPureApi();
+  const result = api.july26BuildMatches_(
+    [
+      {
+        tabName: 'Finance',
+        rowNumber: 2,
+        name: 'Adeola Balogun',
+        email: 'adeola@example.com',
+        existingFeedback: '',
+      },
+      {
+        tabName: 'Finance',
+        rowNumber: 3,
+        name: 'Adetola Balogun',
+        email: 'adetola@example.com',
+        existingFeedback: '',
+      },
+    ],
+    [
+      {
+        id: 'ambiguous',
+        name: 'Adeola Adetola Balogun - Candidate Review.pdf',
+        url: 'https://drive.google.com/file/d/ambiguous/view',
+        mimeType: 'application/pdf',
+      },
+    ]
+  );
+
+  assert.equal(result.assignments[0].value, 'Not Sure');
+  assert.equal(result.assignments[1].value, 'Not Sure');
+  assert.deepEqual(result.unusedFiles.map((file) => file.id), ['ambiguous']);
+});
+
+test('builds a non-sending certificate test sheet from qualifying Finance rows', () => {
+  const api = loadRuntimeApi({});
+  const headers = [
+    'S/N',
+    'Email address',
+    'Name',
+    'Track',
+    'Attendance Certificate',
+    'Completion',
+    'Proficiency',
+    'Proficiency Certificate',
+    'Feedback',
+  ];
+  const workbook = makeWorkbook({
+    Finance: [
+      headers,
+      [1, 'attendance@example.com', 'Attendance Person', '', 'attendance-url', '', '', '', 'feedback-1-url'],
+      [2, 'proficiency@example.com', 'Proficiency Person', '', '', '', '', 'proficiency-url', 'feedback-2-url'],
+      [3, 'both@example.com', 'Both Person', '', 'attendance-both-url', '', '', 'proficiency-both-url', 'feedback-3-url'],
+      [4, 'missing@example.com', 'Missing Feedback', '', 'attendance-missing-url', '', '', 'proficiency-missing-url', ''],
+    ],
+  });
+
+  const result = api.july26BuildCertificateTestSheet_(workbook);
+
+  assert.deepEqual({ ...result.counts }, {
+    attendanceOnly: 1,
+    proficiencyOnly: 1,
+    both: 1,
+    total: 3,
+  });
+  assert.deepEqual(workbook.getSheetByName('Certificate Send Test').values, [
+    [
+      'Email address',
+      'Name',
+      'Attendance Certificate',
+      'Proficiency Certificate',
+      'Feedback',
+      'Test Scenario',
+    ],
+    [
+      'attendance@example.com',
+      'Attendance Person',
+      'attendance-url',
+      '',
+      'feedback-1-url',
+      'Attendance certificate + feedback',
+    ],
+    [
+      'proficiency@example.com',
+      'Proficiency Person',
+      '',
+      'proficiency-url',
+      'feedback-2-url',
+      'Proficiency certificate + feedback',
+    ],
+    [
+      'both@example.com',
+      'Both Person',
+      'attendance-both-url',
+      'proficiency-both-url',
+      'feedback-3-url',
+      'Both certificates + feedback',
+    ],
+  ]);
+});
+
 test('preview rebuilds the review sheet without changing participant Feedback cells', () => {
   const api = loadRuntimeApi({});
   const fixture = makeJuly26Fixture();
@@ -467,6 +665,10 @@ test('menu exposes preview and apply controls and public preview releases its lo
     {
       label: 'Apply Confirmed Feedback Links',
       handler: 'applyJuly26FeedbackLinks',
+    },
+    {
+      label: 'Build Certificate Send Test Sheet',
+      handler: 'buildJuly26CertificateTestSheet',
     },
   ]);
   assert.equal(runtime.lock.waitMilliseconds, 30000);

@@ -45,6 +45,11 @@ The first phase will contain:
    - Mark unresolved participant rows as `Not Sure` when their existing Feedback cell is blank.
    - Preserve every existing nonblank Feedback value.
 
+3. **Build Certificate Send Test Sheet**
+   - Rebuild a non-sending `Certificate Send Test` tab from real `Finance` rows.
+   - Select up to one attendance-only participant, one proficiency-only participant, and one participant with both certificates.
+   - Include only participants whose Feedback value is present and is not `Not Sure`.
+
 No function in this phase will call Gmail or send messages.
 
 ## Matching strategy
@@ -63,7 +68,8 @@ Participant names and PDF filenames will be normalized by:
 
 1. **Exact normalized match**: all meaningful participant-name tokens and filename-name tokens agree.
 2. **Safe reordered match**: the same meaningful tokens appear in a different order.
-3. **Not Sure**: partial, ambiguous, duplicated or weak matches; more than one plausible participant; more than one plausible PDF; or no suitable PDF.
+3. **Safe fuzzy match**: a strong unique two-way match where a filename omits a middle name or contains a small spelling/transposition difference. Boilerplate such as `Candidate Review` is ignored.
+4. **Not Sure**: ambiguous, duplicated or weak matches; close competing candidates; more than one plausible participant; more than one plausible PDF; or no suitable PDF.
 
 The script will not use aggressive fuzzy matching to force a result. A false `Not Sure` is safer than assigning another participant's confidential feedback PDF.
 
@@ -135,7 +141,8 @@ Manual verification will cover:
 3. Run **Preview Feedback PDF Matches** and inspect the review tab.
 4. Confirm uncertain rows show `Not Sure` and no participant tab changed during preview.
 5. Run **Apply Confirmed Feedback Links** and verify only blank Feedback cells changed.
-6. Run both commands again to confirm repeat runs do not duplicate or overwrite results.
+6. Run **Build Certificate Send Test Sheet** and verify real Finance rows cover available attendance-only, proficiency-only and both-certificate cases, all with Feedback.
+7. Run the commands again to confirm repeat runs do not duplicate or overwrite results.
 
 ## Later email phase
 

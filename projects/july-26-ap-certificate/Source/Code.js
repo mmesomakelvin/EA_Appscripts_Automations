@@ -4,6 +4,7 @@ var JULY26_BOILERPLATE_WORDS = new Set([
   'academy',
   'analyst',
   'assessment',
+  'candidate',
   'certificate',
   'consulting',
   'data',
@@ -17,6 +18,7 @@ var JULY26_BOILERPLATE_WORDS = new Set([
   'program',
   'programme',
   'report',
+  'review',
   'school',
   'scorecard',
   'student',
@@ -57,6 +59,96 @@ function july26GroupByKey_(items, keyFunction) {
   return groups;
 }
 
+function july26LevenshteinDistance_(left, right) {
+  var a = String(left || '');
+  var b = String(right || '');
+  var matrix = [];
+  var i;
+  var j;
+
+  for (i = 0; i <= a.length; i++) {
+    matrix[i] = [];
+    matrix[i][0] = i;
+  }
+  for (j = 0; j <= b.length; j++) matrix[0][j] = j;
+
+  for (i = 1; i <= a.length; i++) {
+    for (j = 1; j <= b.length; j++) {
+      matrix[i][j] = Math.min(
+        matrix[i][j - 1] + 1,
+        matrix[i - 1][j] + 1,
+        matrix[i - 1][j - 1] +
+          (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1)
+      );
+      if (
+        i > 1 &&
+        j > 1 &&
+        a.charAt(i - 1) === b.charAt(j - 2) &&
+        a.charAt(i - 2) === b.charAt(j - 1)
+      ) {
+        matrix[i][j] = Math.min(matrix[i][j], matrix[i - 2][j - 2] + 1);
+      }
+    }
+  }
+
+  return matrix[a.length][b.length];
+}
+
+function july26TokenSimilarity_(left, right) {
+  var longest = Math.max(left.length, right.length);
+  if (!longest) return 1;
+  return 1 - july26LevenshteinDistance_(left, right) / longest;
+}
+
+function july26NameSimilarity_(participantName, fileName) {
+  var participantTokens = july26NormalizeName_(participantName).split(' ').filter(Boolean);
+  var fileTokens = july26NormalizeName_(fileName).split(' ').filter(Boolean);
+  if (participantTokens.length < 2 || fileTokens.length < 2) return 0;
+  if (july26NameKey_(participantName) === july26NameKey_(fileName)) return 1;
+
+  var shorter = participantTokens.length <= fileTokens.length
+    ? participantTokens.slice()
+    : fileTokens.slice();
+  var available = participantTokens.length <= fileTokens.length
+    ? fileTokens.slice()
+    : participantTokens.slice();
+  var total = 0;
+
+  for (var i = 0; i < shorter.length; i++) {
+    var bestIndex = -1;
+    var bestScore = 0;
+    for (var j = 0; j < available.length; j++) {
+      var score = july26TokenSimilarity_(shorter[i], available[j]);
+      if (score > bestScore) {
+        bestScore = score;
+        bestIndex = j;
+      }
+    }
+    if (bestIndex < 0 || bestScore < 0.78) return 0;
+    total += bestScore;
+    available.splice(bestIndex, 1);
+  }
+
+  var average = total / shorter.length;
+  var coverage = shorter.length /
+    Math.max(participantTokens.length, fileTokens.length);
+  if (average < 0.88) return 0;
+  return average * (0.92 + 0.08 * coverage);
+}
+
+function july26BestTwo_(scores) {
+  var ranked = scores
+    .map(function (score, index) { return { index: index, score: score }; })
+    .sort(function (left, right) {
+      if (right.score !== left.score) return right.score - left.score;
+      return left.index - right.index;
+    });
+  return {
+    first: ranked[0] || { index: -1, score: 0 },
+    second: ranked[1] || { index: -1, score: 0 }
+  };
+}
+
 function july26MatchReason_(key, participantCount, candidateCount) {
   if (!key) return 'Participant name is blank after normalization';
   if (participantCount > 1) return 'More than one participant has this normalized name';
@@ -69,25 +161,89 @@ function july26BuildMatches_(participants, files) {
   var pdfs = (files || []).filter(function (file) {
     return file.mimeType === JULY26_PDF_MIME;
   });
-  var participantGroups = july26GroupByKey_(participants, function (item) {
+  var participantList = participants || [];
+  var participantGroups = july26GroupByKey_(participantList, function (item) {
     return july26NameKey_(item.name);
   });
   var fileGroups = july26GroupByKey_(pdfs, function (item) {
     return july26NameKey_(item.name);
   });
+  var matchedFilesByParticipant = Object.create(null);
   var usedFileIds = new Set();
   var counts = { matched: 0, notSure: 0, preserved: 0, unused: 0 };
   var rows = [];
   var assignments = [];
 
-  (participants || []).forEach(function (participant) {
+  participantList.forEach(function (participant, participantIndex) {
+    if (String(participant.existingFeedback || '').trim()) return;
     var key = july26NameKey_(participant.name);
-    var candidates = fileGroups[key] || [];
     var sameNameParticipants = participantGroups[key] || [];
+    var sameNameFiles = fileGroups[key] || [];
+    if (key && sameNameParticipants.length === 1 && sameNameFiles.length === 1) {
+      matchedFilesByParticipant[participantIndex] = {
+        file: sameNameFiles[0],
+        score: 1,
+        reason: 'Unique normalized name match'
+      };
+      usedFileIds.add(sameNameFiles[0].id);
+    }
+  });
+
+  var remainingFiles = pdfs.filter(function (file) {
+    return !usedFileIds.has(file.id);
+  });
+  var remainingParticipantIndexes = [];
+  participantList.forEach(function (participant, participantIndex) {
+    if (!matchedFilesByParticipant[participantIndex]) {
+      remainingParticipantIndexes.push(participantIndex);
+    }
+  });
+
+  var fuzzyScores = remainingParticipantIndexes.map(function (participantIndex) {
+    return remainingFiles.map(function (file) {
+      return july26NameSimilarity_(participantList[participantIndex].name, file.name);
+    });
+  });
+  var participantBest = fuzzyScores.map(july26BestTwo_);
+  var fileBest = remainingFiles.map(function (file, fileIndex) {
+    return july26BestTwo_(fuzzyScores.map(function (scores) {
+      return scores[fileIndex];
+    }));
+  });
+
+  remainingParticipantIndexes.forEach(function (participantIndex, matrixRow) {
+    var participant = participantList[participantIndex];
+    if (String(participant.existingFeedback || '').trim()) return;
+
+    var best = participantBest[matrixRow];
+    if (best.first.index < 0 || best.first.score < 0.90) return;
+
+    var reverse = fileBest[best.first.index];
+    var participantMargin = best.first.score - best.second.score;
+    var fileMargin = reverse.first.score - reverse.second.score;
+    if (
+      reverse.first.index !== matrixRow ||
+      participantMargin < 0.04 ||
+      fileMargin < 0.04
+    ) {
+      return;
+    }
+
+    var file = remainingFiles[best.first.index];
+    matchedFilesByParticipant[participantIndex] = {
+      file: file,
+      score: best.first.score,
+      reason: 'Unique fuzzy name match (' + Math.round(best.first.score * 100) + '%)'
+    };
+    usedFileIds.add(file.id);
+  });
+
+  participantList.forEach(function (participant, participantIndex) {
+    var key = july26NameKey_(participant.name);
     var preserved = String(participant.existingFeedback || '').trim();
-    var matched = Boolean(
-      key && candidates.length === 1 && sameNameParticipants.length === 1
-    );
+    var match = matchedFilesByParticipant[participantIndex];
+    var matched = Boolean(match);
+    var candidates = matched ? [match.file] : [];
     var candidateNames = preserved
       ? ''
       : candidates.map(function (file) { return file.name; }).join('\n');
@@ -99,14 +255,17 @@ function july26BuildMatches_(participants, files) {
     var reason = preserved
       ? 'Existing Feedback value preserved'
       : matched
-        ? 'Unique normalized name match'
-        : july26MatchReason_(key, sameNameParticipants.length, candidates.length);
+        ? match.reason
+        : july26MatchReason_(
+          key,
+          (participantGroups[key] || []).length,
+          (fileGroups[key] || []).length
+        );
 
     if (preserved) {
       counts.preserved++;
     } else if (matched) {
       counts.matched++;
-      usedFileIds.add(candidates[0].id);
     } else {
       counts.notSure++;
     }
@@ -146,6 +305,7 @@ var JULY26_SPREADSHEET_ID = '1QWSECQeRX3UriDMVue51XBbs4I_nIcU4olnheEReXug';
 var JULY26_FOLDER_ID = '1zVhqM7vpqu5upmbhunnRWtCcc3AnFPua';
 var JULY26_PARTICIPANT_TABS = ['Finance', 'Management Consulting'];
 var JULY26_REVIEW_SHEET = 'Feedback PDF Match Review';
+var JULY26_TEST_SHEET = 'Certificate Send Test';
 var JULY26_REVIEW_HEADERS = [
   'Participant Tab',
   'Participant Row',
@@ -155,6 +315,14 @@ var JULY26_REVIEW_HEADERS = [
   'PDF URL',
   'Match Status',
   'Match Reason'
+];
+var JULY26_TEST_HEADERS = [
+  'Email address',
+  'Name',
+  'Attendance Certificate',
+  'Proficiency Certificate',
+  'Feedback',
+  'Test Scenario'
 ];
 
 function july26HeaderIndex_(headers, expected) {
@@ -314,6 +482,91 @@ function july26Apply_(spreadsheet, folder) {
   return result;
 }
 
+function july26BuildCertificateTestSheet_(spreadsheet) {
+  var finance = spreadsheet.getSheetByName('Finance');
+  if (!finance) throw new Error('Required tab not found: Finance');
+
+  var values = finance.getDataRange().getDisplayValues();
+  if (!values.length) throw new Error('Required header row is missing in Finance.');
+
+  var headers = values[0];
+  var emailIndex = july26HeaderIndex_(headers, 'Email address');
+  var nameIndex = july26HeaderIndex_(headers, 'Name');
+  var attendanceIndex = july26HeaderIndex_(headers, 'Attendance Certificate');
+  var proficiencyIndex = july26HeaderIndex_(headers, 'Proficiency Certificate');
+  var feedbackIndex = july26HeaderIndex_(headers, 'Feedback');
+  var selected = {
+    attendanceOnly: null,
+    proficiencyOnly: null,
+    both: null
+  };
+
+  values.slice(1).some(function (row) {
+    var feedback = String(row[feedbackIndex] || '').trim();
+    if (!feedback || feedback.toLowerCase() === 'not sure') return false;
+
+    var attendance = String(row[attendanceIndex] || '').trim();
+    var proficiency = String(row[proficiencyIndex] || '').trim();
+    var scenarioKey = attendance && proficiency
+      ? 'both'
+      : attendance
+        ? 'attendanceOnly'
+        : proficiency
+          ? 'proficiencyOnly'
+          : '';
+    if (!scenarioKey || selected[scenarioKey]) return false;
+
+    var scenarioLabel = scenarioKey === 'both'
+      ? 'Both certificates + feedback'
+      : scenarioKey === 'attendanceOnly'
+        ? 'Attendance certificate + feedback'
+        : 'Proficiency certificate + feedback';
+
+    selected[scenarioKey] = [
+      row[emailIndex],
+      row[nameIndex],
+      attendance,
+      proficiency,
+      feedback,
+      scenarioLabel
+    ];
+
+    return Boolean(
+      selected.attendanceOnly && selected.proficiencyOnly && selected.both
+    );
+  });
+
+  var outputRows = [
+    selected.attendanceOnly,
+    selected.proficiencyOnly,
+    selected.both
+  ].filter(Boolean);
+  var sheet = spreadsheet.getSheetByName(JULY26_TEST_SHEET);
+  if (!sheet) sheet = spreadsheet.insertSheet(JULY26_TEST_SHEET);
+
+  sheet.clearContents();
+  sheet
+    .getRange(1, 1, 1, JULY26_TEST_HEADERS.length)
+    .setValues([JULY26_TEST_HEADERS])
+    .setFontWeight('bold');
+  if (outputRows.length) {
+    sheet
+      .getRange(2, 1, outputRows.length, JULY26_TEST_HEADERS.length)
+      .setValues(outputRows);
+  }
+  sheet.setFrozenRows(1);
+  sheet.autoResizeColumns(1, JULY26_TEST_HEADERS.length);
+
+  return {
+    counts: {
+      attendanceOnly: selected.attendanceOnly ? 1 : 0,
+      proficiencyOnly: selected.proficiencyOnly ? 1 : 0,
+      both: selected.both ? 1 : 0,
+      total: outputRows.length
+    }
+  };
+}
+
 function july26Summary_(heading, result) {
   return heading + '\n' +
     'Matched: ' + result.counts.matched + '\n' +
@@ -356,6 +609,10 @@ function onOpen() {
       'Apply Confirmed Feedback Links',
       'applyJuly26FeedbackLinks'
     )
+    .addItem(
+      'Build Certificate Send Test Sheet',
+      'buildJuly26CertificateTestSheet'
+    )
     .addToUi();
 }
 
@@ -365,4 +622,32 @@ function previewJuly26FeedbackPdfMatches() {
 
 function applyJuly26FeedbackLinks() {
   return july26RunLocked_('Feedback links applied.', july26Apply_);
+}
+
+function buildJuly26CertificateTestSheet() {
+  var ui = SpreadsheetApp.getUi();
+  var lock = LockService.getScriptLock();
+
+  if (!lock.tryLock(30000)) {
+    ui.alert('Another July 26 certificate operation is active. Try again shortly.');
+    return null;
+  }
+
+  try {
+    var spreadsheet = SpreadsheetApp.openById(JULY26_SPREADSHEET_ID);
+    var result = july26BuildCertificateTestSheet_(spreadsheet);
+    ui.alert(
+      'Certificate Send Test sheet rebuilt from Finance.\n' +
+      'Attendance only: ' + result.counts.attendanceOnly + '\n' +
+      'Proficiency only: ' + result.counts.proficiencyOnly + '\n' +
+      'Both certificates: ' + result.counts.both + '\n' +
+      'Total test participants: ' + result.counts.total
+    );
+    return result;
+  } catch (error) {
+    ui.alert('Certificate test-sheet setup stopped: ' + error.message);
+    throw error;
+  } finally {
+    lock.releaseLock();
+  }
 }

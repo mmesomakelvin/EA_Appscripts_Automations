@@ -133,6 +133,8 @@ Reload the spreadsheet after deployment. The **July 26 Certificates** menu conta
 1. **Preview Feedback PDF Matches**
    - Scans PDF files in the configured Drive folder.
    - Matches filenames to names across `Finance` and `Management Consulting`.
+   - Ignores filename text such as `Candidate Review`, accepts unique missing-middle-name matches, and tolerates a small spelling/transposition difference.
+   - Requires a strong unique match in both directions; close competing names remain `Not Sure`.
    - Rebuilds `Feedback PDF Match Review` without changing either participant tab.
    - Includes every PDF filename and URL, including unused PDFs.
 
@@ -141,6 +143,12 @@ Reload the spreadsheet after deployment. The **July 26 Certificates** menu conta
    - Writes unique matched PDF URLs into blank `Feedback` cells.
    - Writes `Not Sure` for blank participant cells without a safe unique match.
    - Never overwrites a nonblank Feedback value.
+
+3. **Build Certificate Send Test Sheet**
+   - Rebuilds `Certificate Send Test` from real `Finance` rows.
+   - Selects up to one attendance-only case, one proficiency-only case, and one case with both certificates.
+   - Includes only participants with a nonblank Feedback value other than `Not Sure`.
+   - Sends no email.
 
 Review meanings:
 
@@ -156,8 +164,9 @@ The matching phase contains no email-sending function and requests no Gmail perm
 2. Inspect all `Not Sure` rows and every PDF URL in `Feedback PDF Match Review`.
 3. Correct filenames or participant names when a match is obvious, then preview again.
 4. Run **Apply Confirmed Feedback Links** only after the review looks correct.
-5. To reconsider a row that already contains `Not Sure`, clear that Feedback cell and run preview/apply again.
-6. Run preview a second time to confirm existing URLs are reported as `Preserved`.
+5. Run **Build Certificate Send Test Sheet** and confirm every selected row contains Feedback plus its intended certificate combination.
+6. To reconsider a row that already contains `Not Sure`, clear that Feedback cell and run preview/apply again.
+7. Run preview a second time to confirm existing URLs are reported as `Preserved`.
 
 ## Admissions Features
 
