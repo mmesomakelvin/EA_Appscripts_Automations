@@ -139,9 +139,9 @@ Reload the spreadsheet after deployment. The **July 26 Certificates** menu conta
    - Includes every PDF filename and URL, including unused PDFs.
 
 2. **Apply Confirmed Feedback Links**
-   - Recomputes the current matches.
-   - Writes unique matched PDF URLs into blank `Feedback` cells.
-   - Writes `Not Sure` for blank participant cells without a safe unique match.
+   - Applies the current review tab without rebuilding it, preserving manual review work.
+   - Writes automatic `Matched` PDF URLs and reviewer-confirmed `Manual Match` PDF URLs into blank `Feedback` cells.
+   - Writes `Not Sure` for unresolved participant rows and ignores surplus PDF-only rows.
    - Never overwrites a nonblank Feedback value.
 
 3. **Build Certificate Send Test Sheet**
@@ -154,6 +154,7 @@ Reload the spreadsheet after deployment. The **July 26 Certificates** menu conta
 Review meanings:
 
 - `Matched`: one participant and one PDF share the same normalized name.
+- `Manual Match`: a reviewer confirmed the single PDF URL on that participant row.
 - `Preserved`: the participant already had a Feedback value, so it was not changed.
 - `Not Sure`: the match is missing, duplicated, partial, or ambiguous and requires manual review.
 
@@ -164,10 +165,11 @@ The matching phase contains no email-sending function and requests no Gmail perm
 1. Run **Preview Feedback PDF Matches** first and approve Drive/Sheets access.
 2. Inspect all `Not Sure` rows and every PDF URL in `Feedback PDF Match Review`.
 3. Correct filenames or participant names when a match is obvious, then preview again.
-4. Run **Apply Confirmed Feedback Links** only after the review looks correct.
-5. Run **Build Certificate Send Test Sheet** and confirm every selected row contains Feedback plus its intended certificate combination.
-6. To reconsider a row that already contains `Not Sure`, clear that Feedback cell and run preview/apply again.
-7. Run preview a second time to confirm existing URLs are reported as `Preserved`.
+4. For a manually confirmed participant row, place exactly one link in `PDF URL` and change `Match Status` to `Manual Match`.
+5. Run **Apply Confirmed Feedback Links** only after the review looks correct. It preserves the review sheet and ignores surplus PDF-only rows.
+6. Run **Build Certificate Send Test Sheet** and confirm every selected row contains Feedback plus its intended certificate combination.
+7. To reconsider a row that already contains `Not Sure`, clear that Feedback cell and run preview/apply again.
+8. Run preview a second time to confirm existing URLs are reported as `Preserved`.
 
 ## Admissions Features
 

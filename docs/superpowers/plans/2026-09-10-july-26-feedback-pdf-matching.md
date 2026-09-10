@@ -22,6 +22,7 @@
 - Ambiguous, weak, duplicated, or missing matches must resolve to `Not Sure`.
 - Only PDF MIME types are eligible.
 - Each PDF and each participant may be assigned at most once.
+- Applying matches must preserve the review sheet, accept reviewer-confirmed `Manual Match` rows with exactly one PDF URL, and ignore surplus PDF-only rows.
 - This phase must not reference GmailApp, MailApp, or any email-sending API.
 - `Candidate Review` filename boilerplate, unique missing-middle-name cases and small spelling/transposition differences must be handled by cautious fuzzy matching; close competing matches remain `Not Sure`.
 - The non-sending test sheet must be built from real `Finance` rows, use `Completion` and `Proficiency` YES/NO as the scenario authority, and cover attendance-only, proficiency-only and both-certificate cases when qualifying rows exist. Every selected row must have either existing or freshly matched Feedback, without requiring the Finance Feedback column to be populated first. It must replace only the email with the controlled recipients `victoriaobiokwu1@gmail.com`, `mmesomakelvin@gmail.com`, and `ogehuzezi@gmail.com`, respectively.

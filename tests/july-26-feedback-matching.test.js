@@ -719,6 +719,35 @@ test('apply writes only blank Feedback cells and preserves existing values', () 
   assert.equal(result.counts.preserved, 1);
 });
 
+test('apply preserves the review sheet and writes a user-confirmed Manual Match', () => {
+  const api = loadRuntimeApi({});
+  const fixture = makeJuly26Fixture();
+  api.july26Preview_(fixture.workbook, fixture.folder);
+  const review = fixture.workbook.getSheetByName('Feedback PDF Match Review');
+  const manualRow = review.values.find(
+    (row) => row[0] === 'Management Consulting' && row[1] === 3
+  );
+  manualRow[4] = 'Missing Person - Candidate Review.pdf';
+  manualRow[5] = 'https://drive.google.com/file/d/manual/view';
+  manualRow[6] = 'Manual Match';
+  manualRow[7] = 'Confirmed by reviewer';
+
+  api.july26Apply_(fixture.workbook, fixture.folder);
+
+  assert.equal(
+    fixture.workbook.getSheetByName('Management Consulting').values[2][8],
+    'https://drive.google.com/file/d/manual/view'
+  );
+  const preservedManualRow = fixture.workbook
+    .getSheetByName('Feedback PDF Match Review')
+    .values.find((row) => row[0] === 'Management Consulting' && row[1] === 3);
+  assert.equal(preservedManualRow[6], 'Manual Match');
+  assert.equal(
+    preservedManualRow[5],
+    'https://drive.google.com/file/d/manual/view'
+  );
+});
+
 test('missing required Feedback header stops before creating a review sheet', () => {
   const api = loadRuntimeApi({});
   const fixture = makeJuly26Fixture();

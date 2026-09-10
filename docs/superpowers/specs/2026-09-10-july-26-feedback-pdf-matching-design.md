@@ -40,8 +40,9 @@ The first phase will contain:
    - Create or refresh a review tab without changing either participant tab.
 
 2. **Apply Confirmed Feedback Links**
-   - Recompute matches from current Drive and spreadsheet data.
-   - Write only safe, unique matches to the `Feedback` column.
+   - Apply the current review tab without rebuilding it, preserving reviewer edits.
+   - Write automatic `Matched` rows and reviewer-confirmed `Manual Match` rows to the `Feedback` column.
+   - Ignore surplus PDF-only rows that have no participant tab and row.
    - Mark unresolved participant rows as `Not Sure` when their existing Feedback cell is blank.
    - Preserve every existing nonblank Feedback value.
 

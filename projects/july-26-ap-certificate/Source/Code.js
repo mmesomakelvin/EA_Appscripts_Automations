@@ -468,6 +468,73 @@ function july26ApplyAssignments_(spreadsheet, result) {
   });
 }
 
+function july26ApplyReviewSheet_(spreadsheet) {
+  var review = spreadsheet.getSheetByName(JULY26_REVIEW_SHEET);
+  if (!review) throw new Error('Run Preview Feedback PDF Matches first.');
+
+  var values = review.getDataRange().getDisplayValues();
+  var headers = values[0] || [];
+  var tabIndex = july26HeaderIndex_(headers, 'Participant Tab');
+  var rowIndex = july26HeaderIndex_(headers, 'Participant Row');
+  var urlIndex = july26HeaderIndex_(headers, 'PDF URL');
+  var statusIndex = july26HeaderIndex_(headers, 'Match Status');
+  var feedbackColumns = Object.create(null);
+  var counts = { matched: 0, notSure: 0, preserved: 0, unused: 0 };
+
+  JULY26_PARTICIPANT_TABS.forEach(function (tabName) {
+    var participantSheet = spreadsheet.getSheetByName(tabName);
+    var participantHeaders = participantSheet
+      .getRange(1, 1, 1, participantSheet.getLastColumn())
+      .getDisplayValues()[0];
+    feedbackColumns[tabName] = july26HeaderIndex_(participantHeaders, 'Feedback') + 1;
+  });
+
+  values.slice(1).forEach(function (row) {
+    var tabName = String(row[tabIndex] || '').trim();
+    var participantRow = Number(row[rowIndex]);
+    var pdfUrl = String(row[urlIndex] || '').trim();
+    var status = String(row[statusIndex] || '').trim().toLowerCase();
+
+    if (!tabName || !participantRow) {
+      if (pdfUrl) counts.unused++;
+      return;
+    }
+    if (JULY26_PARTICIPANT_TABS.indexOf(tabName) < 0) return;
+    if (status === 'preserved') {
+      counts.preserved++;
+      return;
+    }
+
+    var value = '';
+    if (status === 'matched' || status === 'manual match') {
+      if (!pdfUrl || /[\r\n]/.test(pdfUrl)) {
+        throw new Error(
+          'A ' + (status === 'manual match' ? 'Manual Match' : 'Matched') +
+          ' row must contain exactly one PDF URL.'
+        );
+      }
+      value = pdfUrl;
+      counts.matched++;
+    } else if (status === 'not sure') {
+      value = 'Not Sure';
+      counts.notSure++;
+    } else {
+      return;
+    }
+
+    var participantSheet = spreadsheet.getSheetByName(tabName);
+    var feedbackCell = participantSheet.getRange(
+      participantRow,
+      feedbackColumns[tabName]
+    );
+    if (!String(feedbackCell.getDisplayValue() || '').trim()) {
+      feedbackCell.setValue(value);
+    }
+  });
+
+  return { counts: counts };
+}
+
 function july26PrepareResult_(spreadsheet, folder) {
   var participants = july26ReadParticipants_(spreadsheet);
   var files = july26ReadPdfFiles_(folder);
@@ -481,10 +548,10 @@ function july26Preview_(spreadsheet, folder) {
 }
 
 function july26Apply_(spreadsheet, folder) {
-  var result = july26PrepareResult_(spreadsheet, folder);
-  july26WriteReview_(spreadsheet, result);
-  july26ApplyAssignments_(spreadsheet, result);
-  return result;
+  if (!spreadsheet.getSheetByName(JULY26_REVIEW_SHEET)) {
+    july26WriteReview_(spreadsheet, july26PrepareResult_(spreadsheet, folder));
+  }
+  return july26ApplyReviewSheet_(spreadsheet);
 }
 
 function july26BuildCertificateTestSheet_(spreadsheet, folder) {
