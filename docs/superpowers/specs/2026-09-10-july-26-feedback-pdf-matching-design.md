@@ -14,7 +14,7 @@ This phase will not send email.
 - Apps Script ID: `16vf2drSsi3semwAvZE5pPqvnDOfX3mV8yozWdq6iqoHjp8QFJdMXMip6`
 - Participant tabs: `Finance` and `Management Consulting`
 
-The project will have its own source directory and `.clasp.json` configuration so that clasp pushes only this automation to the supplied Apps Script project.
+The project will live in `projects/july-26-ap-certificate` with its own source directory and `.clasp.json` configuration so that clasp pushes only this certificate automation to the supplied Apps Script project.
 
 ## Spreadsheet structure
 

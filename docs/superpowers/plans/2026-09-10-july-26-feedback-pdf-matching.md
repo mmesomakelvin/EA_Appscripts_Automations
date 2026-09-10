@@ -29,7 +29,7 @@
 ### Task 1: Pure PDF-to-participant matching engine
 
 **Files:**
-- Create: `projects/july-26-feedback-certificates/Source/Code.js`
+- Create: `projects/july-26-ap-certificate/Source/Code.js`
 - Create: `tests/july-26-feedback-matching.test.js`
 
 **Interfaces:**
@@ -158,7 +158,7 @@ Expected: PASS for normalization, one-to-one matching, ambiguity, missing files,
 - [ ] **Step 5: Commit the matching engine**
 
 ```powershell
-git add projects/july-26-feedback-certificates/Source/Code.js tests/july-26-feedback-matching.test.js
+git add projects/july-26-ap-certificate/Source/Code.js tests/july-26-feedback-matching.test.js
 git commit -m "Add July 26 feedback PDF matcher"
 ```
 
@@ -167,7 +167,7 @@ git commit -m "Add July 26 feedback PDF matcher"
 ### Task 2: Spreadsheet, Drive, preview, and apply adapters
 
 **Files:**
-- Modify: `projects/july-26-feedback-certificates/Source/Code.js`
+- Modify: `projects/july-26-ap-certificate/Source/Code.js`
 - Modify: `tests/july-26-feedback-matching.test.js`
 
 **Interfaces:**
@@ -311,7 +311,7 @@ Expected: all existing and new tests PASS.
 - [ ] **Step 5: Commit the Apps Script workflow**
 
 ```powershell
-git add projects/july-26-feedback-certificates/Source/Code.js tests/july-26-feedback-matching.test.js
+git add projects/july-26-ap-certificate/Source/Code.js tests/july-26-feedback-matching.test.js
 git commit -m "Add July 26 feedback review workflow"
 ```
 
@@ -320,8 +320,8 @@ git commit -m "Add July 26 feedback review workflow"
 ### Task 3: Isolated Apps Script configuration and operator documentation
 
 **Files:**
-- Create: `projects/july-26-feedback-certificates/.clasp.json`
-- Create: `projects/july-26-feedback-certificates/Source/appsscript.json`
+- Create: `projects/july-26-ap-certificate/.clasp.json`
+- Create: `projects/july-26-ap-certificate/Source/appsscript.json`
 - Modify: `README.md`
 - Modify: `tests/july-26-feedback-matching.test.js`
 
@@ -353,7 +353,7 @@ Expected: FAIL because `.clasp.json` and `appsscript.json` are absent.
 
 - [ ] **Step 3: Add isolated clasp and manifest files**
 
-`projects/july-26-feedback-certificates/.clasp.json`:
+`projects/july-26-ap-certificate/.clasp.json`:
 
 ```json
 {
@@ -362,7 +362,7 @@ Expected: FAIL because `.clasp.json` and `appsscript.json` are absent.
 }
 ```
 
-`projects/july-26-feedback-certificates/Source/appsscript.json`:
+`projects/july-26-ap-certificate/Source/appsscript.json`:
 
 ```json
 {
@@ -378,7 +378,7 @@ Expected: FAIL because `.clasp.json` and `appsscript.json` are absent.
 Add a README section containing:
 
 - the spreadsheet, Drive folder, script ID, and local project path;
-- `cd projects/july-26-feedback-certificates`, `clasp.cmd status`, and `clasp.cmd push`;
+- `cd projects/july-26-ap-certificate`, `clasp.cmd status`, and `clasp.cmd push`;
 - the preview-first workflow;
 - the meaning of `Matched`, `Preserved`, and `Not Sure`;
 - confirmation that no email is sent;
@@ -397,7 +397,7 @@ Expected: all tests PASS.
 - [ ] **Step 6: Commit configuration and documentation**
 
 ```powershell
-git add projects/july-26-feedback-certificates/.clasp.json projects/july-26-feedback-certificates/Source/appsscript.json README.md tests/july-26-feedback-matching.test.js
+git add projects/july-26-ap-certificate/.clasp.json projects/july-26-ap-certificate/Source/appsscript.json README.md tests/july-26-feedback-matching.test.js
 git commit -m "Document July 26 feedback PDF automation"
 ```
 
@@ -406,7 +406,7 @@ git commit -m "Document July 26 feedback PDF automation"
 ### Task 4: Deployment verification and GitHub delivery
 
 **Files:**
-- Modify only when verification exposes a defect: `projects/july-26-feedback-certificates/Source/Code.js`, `projects/july-26-feedback-certificates/Source/appsscript.json`, `README.md`, or `tests/july-26-feedback-matching.test.js`
+- Modify only when verification exposes a defect: `projects/july-26-ap-certificate/Source/Code.js`, `projects/july-26-ap-certificate/Source/appsscript.json`, `README.md`, or `tests/july-26-feedback-matching.test.js`
 
 **Interfaces:**
 - Consumes: completed local project from Tasks 1–3.
@@ -414,7 +414,7 @@ git commit -m "Document July 26 feedback PDF automation"
 
 - [ ] **Step 1: Run syntax and complete regression verification**
 
-Run: `node --check projects/july-26-feedback-certificates/Source/Code.js`
+Run: `node --check projects/july-26-ap-certificate/Source/Code.js`
 
 Expected: exit code 0 with no syntax error.
 
@@ -424,13 +424,13 @@ Expected: every test PASS with zero failures.
 
 - [ ] **Step 2: Verify the clasp target before pushing**
 
-Run from `projects/july-26-feedback-certificates`: `clasp.cmd status`
+Run from `projects/july-26-ap-certificate`: `clasp.cmd status`
 
 Expected: only `Source/Code.js` and `Source/appsscript.json` are listed for script ID `16vf2drSsi3semwAvZE5pPqvnDOfX3mV8yozWdq6iqoHjp8QFJdMXMip6`.
 
 - [ ] **Step 3: Push the isolated Apps Script project**
 
-Run from `projects/july-26-feedback-certificates`: `clasp.cmd push`
+Run from `projects/july-26-ap-certificate`: `clasp.cmd push`
 
 Expected: two files are pushed successfully to the supplied Apps Script project.
 

@@ -8,7 +8,7 @@ const projectRoot = path.join(
   __dirname,
   '..',
   'projects',
-  'july-26-feedback-certificates'
+  'july-26-ap-certificate'
 );
 const sourcePath = path.join(projectRoot, 'Source', 'Code.js');
 
@@ -146,4 +146,3 @@ test('preserves an existing Feedback value and does not consume its candidate PD
     unused: 1,
   });
 });
-
