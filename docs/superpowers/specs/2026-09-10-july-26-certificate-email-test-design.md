@@ -1,0 +1,176 @@
+# July 2026 Certificate Email Test Design
+
+## Purpose
+
+Add a controlled, test-only certificate-delivery workflow to the July 26 AP Certificate Apps Script project. It will assemble and send personalized July 2026 Global Analyst Program emails from `Certificate Send Test`, attach each test row's eligible certificate PDFs and Feedback PDF, and record a durable delivery result.
+
+This phase must not add a production-send command or send to participant email addresses from `Finance` or `Management Consulting`.
+
+## Source workbook and Apps Script project
+
+- Spreadsheet: `JULY 26 AP CERTIFICATE LIST`
+- Spreadsheet ID: `1QWSECQeRX3UriDMVue51XBbs4I_nIcU4olnheEReXug`
+- Apps Script ID: `16vf2drSsi3semwAvZE5pPqvnDOfX3mV8yozWdq6iqoHjp8QFJdMXMip6`
+- Test tab: `Certificate Send Test`
+- Participant tabs: `Finance` and `Management Consulting`
+- Program: EduBridge Academy Global Analyst Program
+- Cohort: July 2026
+
+## Test audience and scenarios
+
+`Build Certificate Send Test Sheet` will rebuild three controlled rows from real qualifying participant records while replacing only the recipient email:
+
+| Controlled recipient | Required scenario | Required track coverage |
+| --- | --- | --- |
+| `victoriaobiokwu1@gmail.com` | Attendance Certificate plus Feedback | School of Management Consulting |
+| `mmesomakelvin@gmail.com` | Proficiency Certificate plus Feedback | School of Finance |
+| `ogehuzezi@gmail.com` | Attendance and Proficiency Certificates plus Feedback | Either available track; prefer School of Finance |
+
+The selected participant name and document URLs remain real so the test exercises Drive access and attachment assembly. No participant's real email address is copied to the test tab.
+
+## Test-sheet schema
+
+The test tab will contain these columns in order:
+
+1. `Email address`
+2. `Name`
+3. `Track`
+4. `Completion`
+5. `Attendance Certificate`
+6. `Proficiency`
+7. `Proficiency Certificate`
+8. `Feedback`
+9. `Test Scenario`
+10. `Certificate Email Status`
+11. `Certificate Email Sent At`
+
+Rebuilding the test tab intentionally clears its previous test-delivery status. It does not change either participant tab.
+
+## Eligibility and attachment rules
+
+The YES/NO decision columns are authoritative:
+
+- `Completion = YES`: attach the Attendance Certificate URL from the same row. A missing Attendance Certificate URL makes that test row invalid and it is not sent.
+- `Completion != YES`: do not attach an Attendance Certificate, even if a URL is accidentally present.
+- `Proficiency = YES`: attach the Proficiency Certificate URL from the same row. A missing Proficiency Certificate URL makes that test row invalid and it is not sent.
+- `Proficiency != YES`: do not attach a Proficiency Certificate, even if a URL is accidentally present.
+- A nonblank Feedback URL other than `Not Sure` is attached to every eligible test message.
+- A Feedback-only row is eligible when it has no earned certificate but has a valid Feedback URL.
+- A row with no eligible certificate and no valid Feedback URL is skipped.
+
+Every attachment URL must contain a readable Google Drive file ID. The script loads the file with `DriveApp`, converts it to a PDF blob when needed, and uses a clear attachment filename. A missing, malformed, inaccessible, or non-PDF document stops that row before `MailApp` is called and records a failure.
+
+## Track-specific email content
+
+The email will use the participant's exact `Track` value and normalize the two supported labels for display:
+
+- Finance rows: `School of Finance`
+- Management Consulting rows: `School of Management Consulting`
+
+Certificate-recipient subject:
+
+`Your July 2026 Global Analyst Program Certificate(s) and Feedback`
+
+Feedback-only subject:
+
+`Your July 2026 Global Analyst Program Feedback`
+
+The plain-text and HTML versions will:
+
+1. greet the participant by name;
+2. congratulate them on the July 2026 cohort of the EduBridge Academy Global Analyst Program;
+3. state their school explicitly;
+4. list only the documents actually attached:
+   - Attendance Certificate;
+   - Proficiency Certificate;
+   - Personalized Feedback Report;
+5. explain that the documents are attached to the message;
+6. invite the recipient to reply if any detail is incorrect; and
+7. close as the EduBridge Academy Team.
+
+A recipient receiving both certificates will see both certificate names. A recipient receiving only one certificate will see only that certificate. A Feedback-only recipient will receive a feedback-focused variation that does not claim they earned a certificate.
+
+## Test-send control
+
+The `July 26 Certificates` menu will add `Send Certificate Test Emails`.
+
+When selected, the command will:
+
+1. acquire a document/script lock;
+2. validate the complete test-sheet schema before changing any row;
+3. verify every nonblank recipient is one of the three approved test addresses;
+4. show a confirmation dialog stating the number of eligible unsent test rows;
+5. stop with no changes if the user cancels;
+6. check remaining MailApp quota;
+7. process each eligible unsent row independently; and
+8. show a final summary of sent, skipped, and failed rows.
+
+The command must never read a recipient address from `Finance` or `Management Consulting` during sending.
+
+## Delivery state and duplicate prevention
+
+Before each MailApp call:
+
+- write `SENDING` to `Certificate Email Status`;
+- clear `Certificate Email Sent At`;
+- call `SpreadsheetApp.flush()`.
+
+After a successful call:
+
+- write `SENT` to `Certificate Email Status`;
+- write the current Africa/Lagos timestamp to `Certificate Email Sent At`.
+
+After a failed call:
+
+- write `FAILED: <concise error>` to `Certificate Email Status`;
+- leave `Certificate Email Sent At` blank.
+
+Rows whose status begins with `SENDING`, `SENT`, or `FAILED` are not sent automatically again. This prevents duplicate delivery when the result is uncertain or requires review. Rebuilding the test sheet is the deliberate way to reset the controlled test.
+
+## Error handling and safety
+
+- Invalid or unapproved test email: fail that row before sending.
+- Missing required certificate for a YES decision: fail that row before sending.
+- Missing all attachments: skip the row.
+- Missing Feedback on a row with an eligible certificate: fail that row before sending, because every test email must include the Feedback PDF.
+- Invalid Drive URL, inaccessible file, or attachment conversion failure: fail that row before sending.
+- Insufficient MailApp quota: stop before starting additional rows and report the remaining rows as skipped.
+- MailApp exception: record `FAILED` and continue to the next row.
+- Existing nonblank statuses on participant tabs are outside scope and remain untouched.
+
+## Verification
+
+Automated tests will prove:
+
+- the test builder selects the three approved scenarios and covers both tracks;
+- real participant emails never appear in the test output;
+- Completion and Proficiency YES/NO values govern attachments;
+- the message identifies July 2026, Global Analyst Program, and the correct school;
+- one-certificate, two-certificate, and Feedback-only content is accurate;
+- only approved test recipients can be sent;
+- a row with no eligible certificate and no Feedback is skipped;
+- attachments are loaded as PDFs;
+- SENDING is persisted before MailApp;
+- SENT and the timestamp are written after success;
+- FAILED is durable after an exception;
+- repeated execution does not resend protected rows;
+- cancellation sends nothing and changes nothing; and
+- the existing Feedback matching workflow remains functional.
+
+Manual verification will:
+
+1. rebuild `Certificate Send Test`;
+2. inspect all three controlled rows and their track/scenario assignments;
+3. run `Send Certificate Test Emails` and confirm the dialog;
+4. receive and open all three controlled messages;
+5. verify the school wording and exact attachment combination in each message;
+6. verify `SENT` and the timestamp on each successful row; and
+7. run the command again to confirm zero duplicate messages.
+
+## Out of scope
+
+- Sending certificate emails to production participant addresses.
+- Adding an automatic or scheduled certificate-email trigger.
+- Retrying `SENDING` or `FAILED` rows automatically.
+- Changing certificate eligibility decisions in Finance or Management Consulting.
+- Modifying certificate or Feedback PDF contents.
