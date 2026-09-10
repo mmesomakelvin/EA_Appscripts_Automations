@@ -282,7 +282,7 @@ test('certificate message lists only earned PDFs and names the participant schoo
   assert.equal(message.eligible, true);
   assert.match(message.subject, /certificate/i);
   assert.match(message.body, /July 2026/);
-  assert.match(message.body, /Global Analyst Program/);
+  assert.match(message.body, /Analyst Program/);
   assert.match(message.body, /School of Management Consulting/);
   assert.deepEqual(
     Array.from(message.documents, (document) => document.label),

@@ -335,6 +335,15 @@ var JULY26_TEST_EMAILS = {
   both: 'ogehuzezi@gmail.com'
 };
 
+var JULY26_PROGRAM_PERIOD = 'July 2026';
+var JULY26_PROGRAM_NAME = 'Analyst Program';
+var JULY26_SIGNOFF = 'The Analyst Program Team';
+var JULY26_CONTACT_PHONE = '07030146818';
+var JULY26_REGISTRATION_LINKS = {
+  'School of Finance': 'https://bit.ly/3SjOT97',
+  'School of Management Consulting': 'https://bit.ly/3SW3QyA'
+};
+
 function july26IsYes_(value) {
   return String(value || '').trim().toUpperCase() === 'YES';
 }
@@ -352,7 +361,33 @@ function july26DisplayTrack_(track) {
   var value = String(track || '').trim();
   if (/finance/i.test(value)) return 'School of Finance';
   if (/management|consult/i.test(value)) return 'School of Management Consulting';
-  return value || 'Global Analyst Program';
+  return value;
+}
+
+function july26RegistrationLink_(track) {
+  var display = july26DisplayTrack_(track);
+  return Object.prototype.hasOwnProperty.call(JULY26_REGISTRATION_LINKS, display)
+    ? JULY26_REGISTRATION_LINKS[display]
+    : '';
+}
+
+function july26CertificateSentence_(wantsAttendance, wantsProficiency, track) {
+  var trackPhrase = track ? 'the ' + track + ' track' : 'the program';
+
+  if (wantsAttendance && wantsProficiency) {
+    return 'We are pleased to provide you with both your Attendance Certificate and '
+      + 'Proficiency Certificate, which recognize your full participation and mastery of '
+      + trackPhrase + '. These certificates reflect your dedication to professional growth '
+      + "and the skills you've developed during the program.";
+  }
+  if (wantsAttendance) {
+    return 'We are pleased to provide you with your Attendance Certificate, which recognizes '
+      + 'your full participation in ' + trackPhrase + '. This certificate reflects your '
+      + "dedication to professional growth and the skills you've developed during the program.";
+  }
+  return 'We are pleased to provide you with your Proficiency Certificate, which recognizes '
+    + 'your mastery of ' + trackPhrase + '. This certificate reflects your dedication to '
+    + "professional growth and the skills you've developed during the program.";
 }
 
 function july26PrepareCertificateMessage_(record) {
@@ -402,26 +437,76 @@ function july26PrepareCertificateMessage_(record) {
   }
 
   var hasCertificate = wantsAttendance || wantsProficiency;
+  var bothCertificates = wantsAttendance && wantsProficiency;
+  var registrationLink = july26RegistrationLink_(record.track);
   var subject = hasCertificate
-    ? 'Your July 2026 Global Analyst Program Certificate' + (wantsAttendance && wantsProficiency ? 's' : '')
-    : 'Your July 2026 Global Analyst Program Feedback Report';
-  var labels = documents.map(function (document) { return document.label; });
-  var listText = labels.map(function (label) { return '- ' + label; }).join('\n');
-  var listHtml = labels.map(function (label) {
-    return '<li>' + july26EscapeHtml_(label) + '</li>';
-  }).join('');
-  var body = 'Dear ' + name + ',\n\n' +
-    'Congratulations on completing your learning journey in the July 2026 EduBridge Academy Global Analyst Program. ' +
-    'Your school is ' + track + '.\n\n' +
-    'Attached to this email:\n' + listText + '\n\n' +
-    'Please reply to this email if your name or any document detail needs correction.\n\n' +
-    'Kind regards,\nEduBridge Academy Team';
-  var htmlBody = '<p>Dear ' + july26EscapeHtml_(name) + ',</p>' +
-    '<p>Congratulations on completing your learning journey in the <strong>July 2026 EduBridge Academy Global Analyst Program</strong>. ' +
-    'Your school is <strong>' + july26EscapeHtml_(track) + '</strong>.</p>' +
-    '<p>Attached to this email:</p><ul>' + listHtml + '</ul>' +
-    '<p>Please reply to this email if your name or any document detail needs correction.</p>' +
-    '<p>Kind regards,<br>EduBridge Academy Team</p>';
+    ? 'Congratulations on Completing the ' + JULY26_PROGRAM_NAME + ' - Your Certificate'
+      + (bothCertificates ? 's' : '')
+    : 'Your ' + JULY26_PROGRAM_PERIOD + ' ' + JULY26_PROGRAM_NAME + ' Feedback Report';
+
+  var blocks = [];
+
+  function pushParagraph(text) {
+    blocks.push({
+      text: text,
+      html: '<p>' + july26EscapeHtml_(text) + '</p>'
+    });
+  }
+
+  pushParagraph(
+    'Congratulations on your outstanding achievement in the ' + JULY26_PROGRAM_PERIOD + ' '
+      + JULY26_PROGRAM_NAME + '! We are thrilled to recognize your commitment and excellence '
+      + 'throughout the program.'
+  );
+
+  if (hasCertificate) {
+    pushParagraph(july26CertificateSentence_(wantsAttendance, wantsProficiency, track));
+  }
+
+  pushParagraph(
+    (hasCertificate ? 'We have also prepared a ' : 'We have prepared a ')
+      + 'Personalized Feedback Report for you. It reviews your performance across the program '
+      + 'and highlights the areas where you performed strongly, along with practical guidance '
+      + 'on where to focus next.'
+  );
+
+  pushParagraph(
+    hasCertificate
+      ? 'Your certificate' + (bothCertificates ? 's' : '') + ' and your feedback report are '
+        + 'attached to this email. Feel free to share your certificate'
+        + (bothCertificates ? 's' : '') + ' on your professional profiles and with your network.'
+      : 'Your feedback report is attached to this email.'
+  );
+
+  pushParagraph(
+    'Thank you for your active participation and remarkable performance. We hope the knowledge '
+      + "and skills you've gained will contribute significantly to your professional journey."
+  );
+
+  if (registrationLink) {
+    pushParagraph(
+      'As we prepare for the next cohort of the program, we would truly appreciate your support '
+        + 'in recommending friends, colleagues, or anyone in your network who may benefit from '
+        + 'the program.'
+    );
+    blocks.push({
+      text: 'Registration Link: ' + registrationLink + '\nContact: ' + JULY26_CONTACT_PHONE,
+      html: '<p>Registration Link: <a href="' + july26EscapeHtml_(registrationLink) + '">'
+        + july26EscapeHtml_(registrationLink) + '</a><br>Contact: '
+        + july26EscapeHtml_(JULY26_CONTACT_PHONE) + '</p>'
+    });
+  }
+
+  pushParagraph(
+    'Thank you once again for being a part of the ' + JULY26_PROGRAM_NAME + ' community.'
+  );
+
+  var body = 'Dear ' + name + ',\n\n'
+    + blocks.map(function (block) { return block.text; }).join('\n\n')
+    + '\n\nBest regards,\n' + JULY26_SIGNOFF;
+  var htmlBody = '<p>Dear ' + july26EscapeHtml_(name) + ',</p>'
+    + blocks.map(function (block) { return block.html; }).join('')
+    + '<p>Best regards,<br>' + july26EscapeHtml_(JULY26_SIGNOFF) + '</p>';
 
   return {
     eligible: true,
