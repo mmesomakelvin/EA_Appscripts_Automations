@@ -335,6 +335,104 @@ var JULY26_TEST_EMAILS = {
   both: 'ogehuzezi@gmail.com'
 };
 
+function july26IsYes_(value) {
+  return String(value || '').trim().toUpperCase() === 'YES';
+}
+
+function july26EscapeHtml_(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function july26DisplayTrack_(track) {
+  var value = String(track || '').trim();
+  if (/finance/i.test(value)) return 'School of Finance';
+  if (/management|consult/i.test(value)) return 'School of Management Consulting';
+  return value || 'Global Analyst Program';
+}
+
+function july26PrepareCertificateMessage_(record) {
+  record = record || {};
+  var name = String(record.name || '').trim() || 'Participant';
+  var track = july26DisplayTrack_(record.track);
+  var documents = [];
+  var wantsAttendance = july26IsYes_(record.completion);
+  var wantsProficiency = july26IsYes_(record.proficiency);
+  var attendanceUrl = String(record.attendanceUrl || '').trim();
+  var proficiencyUrl = String(record.proficiencyUrl || '').trim();
+  var feedbackUrl = String(record.feedbackUrl || '').trim();
+
+  if (wantsAttendance && !attendanceUrl) {
+    return { eligible: false, skipReason: 'Certificate of Attendance PDF is missing.', documents: [] };
+  }
+  if (wantsProficiency && !proficiencyUrl) {
+    return { eligible: false, skipReason: 'Certificate of Proficiency PDF is missing.', documents: [] };
+  }
+  if ((wantsAttendance || wantsProficiency) && !feedbackUrl) {
+    return { eligible: false, skipReason: 'Personalized Feedback Report PDF is missing.', documents: [] };
+  }
+  if (!wantsAttendance && !wantsProficiency && !feedbackUrl) {
+    return { eligible: false, skipReason: 'No certificate or Feedback PDF is available.', documents: [] };
+  }
+
+  if (wantsAttendance) {
+    documents.push({
+      label: 'Certificate of Attendance',
+      url: attendanceUrl,
+      attachmentName: name + ' - Certificate of Attendance.pdf'
+    });
+  }
+  if (wantsProficiency) {
+    documents.push({
+      label: 'Certificate of Proficiency',
+      url: proficiencyUrl,
+      attachmentName: name + ' - Certificate of Proficiency.pdf'
+    });
+  }
+  if (feedbackUrl) {
+    documents.push({
+      label: 'Personalized Feedback Report',
+      url: feedbackUrl,
+      attachmentName: name + ' - Personalized Feedback Report.pdf'
+    });
+  }
+
+  var hasCertificate = wantsAttendance || wantsProficiency;
+  var subject = hasCertificate
+    ? 'Your July 2026 Global Analyst Program Certificate' + (wantsAttendance && wantsProficiency ? 's' : '')
+    : 'Your July 2026 Global Analyst Program Feedback Report';
+  var labels = documents.map(function (document) { return document.label; });
+  var listText = labels.map(function (label) { return '- ' + label; }).join('\n');
+  var listHtml = labels.map(function (label) {
+    return '<li>' + july26EscapeHtml_(label) + '</li>';
+  }).join('');
+  var body = 'Dear ' + name + ',\n\n' +
+    'Congratulations on completing your learning journey in the July 2026 EduBridge Academy Global Analyst Program. ' +
+    'Your school is ' + track + '.\n\n' +
+    'Attached to this email:\n' + listText + '\n\n' +
+    'Please reply to this email if your name or any document detail needs correction.\n\n' +
+    'Kind regards,\nEduBridge Academy Team';
+  var htmlBody = '<p>Dear ' + july26EscapeHtml_(name) + ',</p>' +
+    '<p>Congratulations on completing your learning journey in the <strong>July 2026 EduBridge Academy Global Analyst Program</strong>. ' +
+    'Your school is <strong>' + july26EscapeHtml_(track) + '</strong>.</p>' +
+    '<p>Attached to this email:</p><ul>' + listHtml + '</ul>' +
+    '<p>Please reply to this email if your name or any document detail needs correction.</p>' +
+    '<p>Kind regards,<br>EduBridge Academy Team</p>';
+
+  return {
+    eligible: true,
+    skipReason: '',
+    subject: subject,
+    body: body,
+    htmlBody: htmlBody,
+    documents: documents
+  };
+}
+
 function july26HeaderIndex_(headers, expected) {
   var normalizedExpected = String(expected).trim().toLowerCase();
   var matches = [];

@@ -36,6 +36,7 @@ function loadRuntimeApi(globals) {
     `${source}\n;this.__exports = ({
       july26Preview_: typeof july26Preview_ === 'undefined' ? undefined : july26Preview_,
       july26Apply_: typeof july26Apply_ === 'undefined' ? undefined : july26Apply_,
+      july26PrepareCertificateMessage_: typeof july26PrepareCertificateMessage_ === 'undefined' ? undefined : july26PrepareCertificateMessage_,
       onOpen: typeof onOpen === 'undefined' ? undefined : onOpen,
       previewJuly26FeedbackPdfMatches: typeof previewJuly26FeedbackPdfMatches === 'undefined' ? undefined : previewJuly26FeedbackPdfMatches,
       applyJuly26FeedbackLinks: typeof applyJuly26FeedbackLinks === 'undefined' ? undefined : applyJuly26FeedbackLinks,
@@ -264,6 +265,58 @@ test('normalizes punctuation case extension boilerplate and name order', () => {
   );
   assert.equal(api.july26NameKey_('Musiliu, Abayomi'), 'abayomi musiliu');
   assert.equal(api.july26NameKey_('Adekóya Oyindamola'), 'adekoya oyindamola');
+});
+
+test('certificate message lists only earned PDFs and names the participant school', () => {
+  const api = loadRuntimeApi({});
+  const message = api.july26PrepareCertificateMessage_({
+    name: 'Ada Example',
+    track: 'School of Management Consulting',
+    completion: 'YES',
+    attendanceUrl: 'attendance-url',
+    proficiency: 'NO',
+    proficiencyUrl: 'must-not-appear',
+    feedbackUrl: 'feedback-url',
+  });
+
+  assert.equal(message.eligible, true);
+  assert.match(message.subject, /certificate/i);
+  assert.match(message.body, /July 2026/);
+  assert.match(message.body, /Global Analyst Program/);
+  assert.match(message.body, /School of Management Consulting/);
+  assert.deepEqual(
+    Array.from(message.documents, (document) => document.label),
+    ['Certificate of Attendance', 'Personalized Feedback Report']
+  );
+  assert.equal(message.documents.some((document) => document.url === 'must-not-appear'), false);
+});
+
+test('certificate eligibility supports proficiency, both, feedback-only, and empty rows', () => {
+  const api = loadRuntimeApi({});
+  const base = { name: 'Finance Person', track: 'School of Finance' };
+  const cases = [
+    {
+      record: { ...base, completion: 'NO', proficiency: 'YES', proficiencyUrl: 'p', feedbackUrl: 'f' },
+      labels: ['Certificate of Proficiency', 'Personalized Feedback Report'],
+    },
+    {
+      record: { ...base, completion: 'YES', attendanceUrl: 'a', proficiency: 'YES', proficiencyUrl: 'p', feedbackUrl: 'f' },
+      labels: ['Certificate of Attendance', 'Certificate of Proficiency', 'Personalized Feedback Report'],
+    },
+    {
+      record: { ...base, completion: 'NO', proficiency: 'NO', feedbackUrl: 'f' },
+      labels: ['Personalized Feedback Report'],
+      feedbackOnly: true,
+    },
+  ];
+
+  cases.forEach(({ record, labels, feedbackOnly }) => {
+    const message = api.july26PrepareCertificateMessage_(record);
+    assert.equal(message.eligible, true);
+    assert.deepEqual(Array.from(message.documents, (document) => document.label), labels);
+    if (feedbackOnly) assert.match(message.subject, /feedback/i);
+  });
+  assert.equal(api.july26PrepareCertificateMessage_({ ...base, completion: 'NO', proficiency: 'NO' }).eligible, false);
 });
 
 test('matches one PDF once and marks ambiguous or missing rows Not Sure', () => {
