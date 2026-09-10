@@ -473,3 +473,25 @@ test('menu exposes preview and apply controls and public preview releases its lo
   assert.equal(runtime.lock.released, true);
   assert.match(runtime.ui.alerts[0], /Matched: 2/);
 });
+
+test('clasp configuration targets only the July 26 AP Certificate project', () => {
+  const config = JSON.parse(
+    fs.readFileSync(path.join(projectRoot, '.clasp.json'), 'utf8')
+  );
+
+  assert.equal(
+    config.scriptId,
+    '16vf2drSsi3semwAvZE5pPqvnDOfX3mV8yozWdq6iqoHjp8QFJdMXMip6'
+  );
+  assert.equal(config.rootDir, 'Source');
+});
+
+test('manifest uses Africa Lagos and requests no email permissions', () => {
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(projectRoot, 'Source', 'appsscript.json'), 'utf8')
+  );
+
+  assert.equal(manifest.timeZone, 'Africa/Lagos');
+  assert.equal(manifest.runtimeVersion, 'V8');
+  assert.doesNotMatch(JSON.stringify(manifest), /gmail|mail\.google/i);
+});

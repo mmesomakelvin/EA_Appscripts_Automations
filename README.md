@@ -17,6 +17,9 @@ Automation repository for EduBridge Academy Google Apps Script projects.
 - `projects/project-finance-automations/.clasp.json` (Project Finance deployment target)
 - `projects/project-finance-automations/Source/Code.js` (Project Finance cohort automation)
 - `projects/project-finance-automations/Source/appsscript.json` (Project Finance manifest)
+- `projects/july-26-ap-certificate/.clasp.json` (July 26 AP Certificate deployment target)
+- `projects/july-26-ap-certificate/Source/Code.js` (feedback PDF matching automation)
+- `projects/july-26-ap-certificate/Source/appsscript.json` (July 26 AP Certificate manifest)
 - `tests/` (dependency-free Node tests for payment rules and spreadsheet behavior)
 - `artifacts/` (design and phased implementation records)
 - `docs/superpowers/` (approved designs and implementation plans)
@@ -27,6 +30,7 @@ Each Google Apps Script project has its own clasp configuration. Always run clas
 
 - The repository-root `.clasp.json` deploys the Data School files in `Source/`.
 - `projects/project-finance-automations/.clasp.json` deploys only Project Finance files in `projects/project-finance-automations/Source/`.
+- `projects/july-26-ap-certificate/.clasp.json` deploys only the July 26 AP Certificate files in `projects/july-26-ap-certificate/Source/`.
 - Never copy one project's script ID into another project's `.clasp.json`.
 
 ## Script ID Note
@@ -101,6 +105,59 @@ To add a visible Google Sheets button:
 4. Confirm eligible yellow, blue and uncoloured people are present.
 5. Confirm Cohort 2 contains only the four approved columns and no copied source colours.
 6. Run both commands again and confirm no duplicate tabs or applicants appear.
+
+## July 26 AP Certificate Feedback Matching
+
+### Deployment target
+
+- Apps Script project ID: `16vf2drSsi3semwAvZE5pPqvnDOfX3mV8yozWdq6iqoHjp8QFJdMXMip6`
+- Spreadsheet: `JULY 26 AP CERTIFICATE LIST`
+- Spreadsheet ID: `1QWSECQeRX3UriDMVue51XBbs4I_nIcU4olnheEReXug`
+- Feedback PDF folder ID: `1zVhqM7vpqu5upmbhunnRWtCcc3AnFPua`
+- Local project: `projects/july-26-ap-certificate`
+
+Run clasp only from the July 26 project directory:
+
+```powershell
+cd projects/july-26-ap-certificate
+clasp.cmd status
+clasp.cmd push
+```
+
+`clasp.cmd status` must list only `Source/Code.js` and `Source/appsscript.json`.
+
+### Safe matching workflow
+
+Reload the spreadsheet after deployment. The **July 26 Certificates** menu contains:
+
+1. **Preview Feedback PDF Matches**
+   - Scans PDF files in the configured Drive folder.
+   - Matches filenames to names across `Finance` and `Management Consulting`.
+   - Rebuilds `Feedback PDF Match Review` without changing either participant tab.
+   - Includes every PDF filename and URL, including unused PDFs.
+
+2. **Apply Confirmed Feedback Links**
+   - Recomputes the current matches.
+   - Writes unique matched PDF URLs into blank `Feedback` cells.
+   - Writes `Not Sure` for blank participant cells without a safe unique match.
+   - Never overwrites a nonblank Feedback value.
+
+Review meanings:
+
+- `Matched`: one participant and one PDF share the same normalized name.
+- `Preserved`: the participant already had a Feedback value, so it was not changed.
+- `Not Sure`: the match is missing, duplicated, partial, or ambiguous and requires manual review.
+
+The matching phase contains no email-sending function and requests no Gmail permissions.
+
+### Manual verification
+
+1. Run **Preview Feedback PDF Matches** first and approve Drive/Sheets access.
+2. Inspect all `Not Sure` rows and every PDF URL in `Feedback PDF Match Review`.
+3. Correct filenames or participant names when a match is obvious, then preview again.
+4. Run **Apply Confirmed Feedback Links** only after the review looks correct.
+5. To reconsider a row that already contains `Not Sure`, clear that Feedback cell and run preview/apply again.
+6. Run preview a second time to confirm existing URLs are reported as `Preserved`.
 
 ## Admissions Features
 
