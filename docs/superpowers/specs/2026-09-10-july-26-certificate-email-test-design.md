@@ -2,9 +2,7 @@
 
 ## Purpose
 
-Add a controlled, test-only certificate-delivery workflow to the July 26 AP Certificate Apps Script project. It will assemble and send personalized July 2026 Global Analyst Program emails from `Certificate Send Test`, attach each test row's eligible certificate PDFs and Feedback PDF, and record a durable delivery result.
-
-This phase must not add a production-send command or send to participant email addresses from `Finance` or `Management Consulting`.
+Add a gated certificate-delivery workflow to the July 26 AP Certificate Apps Script project. It will first send personalized July 2026 Global Analyst Program emails from `Certificate Send Test`, attach the eligible certificate PDFs and Feedback PDF, and record a durable delivery result. Only after all controlled test rows are successfully sent and the operator explicitly enables live delivery may a separate command send to participant addresses in `Finance` and `Management Consulting`.
 
 ## Source workbook and Apps Script project
 
@@ -50,6 +48,8 @@ Rebuilding the test tab intentionally clears its previous test-delivery status. 
 
 The YES/NO decision columns are authoritative:
 
+- The participant-sheet `Attendance Certificate` URL column supplies the document called **Certificate of Attendance** in the test sheet and email.
+- The participant-sheet `Proficiency Certificate` URL column supplies the document called **Certificate of Proficiency** in the test sheet and email.
 - `Completion = YES`: attach the Certificate of Attendance URL from the same row. A missing Certificate of Attendance URL makes that test row invalid and it is not sent.
 - `Completion = NO`: do not attach a Certificate of Attendance, even if a URL is accidentally present.
 - `Proficiency = YES`: attach the Certificate of Proficiency URL from the same row. A missing Certificate of Proficiency URL makes that test row invalid and it is not sent.
@@ -108,6 +108,19 @@ When selected, the command will:
 
 The command must never read a recipient address from `Finance` or `Management Consulting` during sending.
 
+## Test approval and live-send gate
+
+The menu will also contain:
+
+- `Approve Test and Enable Live Sending`
+- `Send Live Certificate Emails`
+
+The approval command will refuse to enable live sending unless the test tab contains exactly the three approved test recipients and all three rows show `SENT`. It will require the operator to type the exact phrase `SEND JULY 2026 CERTIFICATES`. On success it stores the live-enabled state in Script Properties.
+
+The live command remains blocked until that property exists. It reads real recipient addresses only from `Finance` and `Management Consulting`, validates all required headers, and appends `Certificate Email Status` and `Certificate Email Sent At` headers when they are absent. Before each batch it displays the count of eligible unsent participant rows and requires a YES confirmation. There is no scheduled trigger.
+
+Live eligibility uses the same Completion, Proficiency, Feedback, attachment, and track-specific message rules as the test sender. A participant with Feedback but no earned certificate receives a Feedback-only message. A participant with no eligible certificate and no Feedback is skipped. A participant with a YES certificate decision but missing Feedback fails validation and is not sent.
+
 ## Delivery state and duplicate prevention
 
 Before each MailApp call:
@@ -126,11 +139,13 @@ After a failed call:
 - write `FAILED: <concise error>` to `Certificate Email Status`;
 - leave `Certificate Email Sent At` blank.
 
-Rows whose status begins with `SENDING`, `SENT`, or `FAILED` are not sent automatically again. This prevents duplicate delivery when the result is uncertain or requires review. Rebuilding the test sheet is the deliberate way to reset the controlled test.
+Rows whose status begins with `SENDING`, `SENT`, or `FAILED` are not sent automatically again. This prevents duplicate delivery when the result is uncertain or requires review. Rebuilding the test sheet is the deliberate way to reset the controlled test. A live row may be retried only after an operator reviews the issue and deliberately clears its status.
 
 ## Error handling and safety
 
 - Invalid or unapproved test email: fail that row before sending.
+- Live sending before successful test approval: block the entire live run.
+- Invalid participant email in a live row: fail that row before Drive or Mail services are called.
 - Missing required certificate for a YES decision: fail that row before sending.
 - Missing all attachments: skip the row.
 - Missing Feedback on a row with an eligible certificate: fail that row before sending, because every test email must include the Feedback PDF.
@@ -157,6 +172,11 @@ Automated tests will prove:
 - repeated execution does not resend protected rows;
 - cancellation sends nothing and changes nothing; and
 - the existing Feedback matching workflow remains functional.
+- live sending remains blocked before all three test rows are SENT;
+- the exact approval phrase enables live sending;
+- the live sender reads both participant tabs and never substitutes test addresses;
+- live status columns are added without disturbing existing columns; and
+- repeated live runs do not resend protected rows.
 
 Manual verification will:
 
@@ -166,11 +186,13 @@ Manual verification will:
 4. receive and open all three controlled messages;
 5. verify the school wording and exact attachment combination in each message;
 6. verify `SENT` and the timestamp on each successful row; and
-7. run the command again to confirm zero duplicate messages.
+7. run the command again to confirm zero duplicate messages;
+8. run `Approve Test and Enable Live Sending` and type the exact phrase;
+9. inspect the eligible live-send count and cancel the first live confirmation to prove cancellation is safe; and
+10. after the operator is satisfied, run `Send Live Certificate Emails`, confirm, and verify both participant tabs record results.
 
 ## Out of scope
 
-- Sending certificate emails to production participant addresses.
 - Adding an automatic or scheduled certificate-email trigger.
 - Retrying `SENDING` or `FAILED` rows automatically.
 - Changing certificate eligibility decisions in Finance or Management Consulting.
