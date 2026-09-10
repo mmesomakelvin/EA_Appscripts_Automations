@@ -817,6 +817,18 @@ function onOpen() {
       'Build Certificate Send Test Sheet',
       'buildJuly26CertificateTestSheet'
     )
+    .addItem(
+      'Send Certificate Test Emails',
+      'sendJuly26CertificateTestEmails'
+    )
+    .addItem(
+      'Approve Test and Enable Live Sending',
+      'approveJuly26CertificateLiveSending'
+    )
+    .addItem(
+      'Send Live Certificate Emails',
+      'sendJuly26CertificateLiveEmails'
+    )
     .addToUi();
 }
 
@@ -855,4 +867,469 @@ function buildJuly26CertificateTestSheet() {
   } finally {
     lock.releaseLock();
   }
+}
+
+var JULY26_TEST_ALLOWLIST = [
+  'victoriaobiokwu1@gmail.com',
+  'mmesomakelvin@gmail.com',
+  'ogehuzezi@gmail.com'
+];
+var JULY26_STATUS_HEADER = 'Certificate Email Status';
+var JULY26_SENT_AT_HEADER = 'Certificate Email Sent At';
+var JULY26_ATTENDANCE_HEADERS = ['Certificate of Attendance', 'Attendance Certificate'];
+var JULY26_PROFICIENCY_HEADERS = ['Certificate of Proficiency', 'Proficiency Certificate'];
+var JULY26_LIVE_PROPERTY = 'JULY26_CERTIFICATE_LIVE_ENABLED';
+var JULY26_LIVE_CONFIRMATION = 'SEND JULY 2026 CERTIFICATES';
+var JULY26_QUOTA_RESERVE = 1;
+var JULY26_SENDER_NAME = 'EduBridge Academy';
+
+function july26FindHeader_(headers, names) {
+  var wanted = names.map(function (name) {
+    return String(name).trim().toLowerCase();
+  });
+  for (var index = 0; index < headers.length; index++) {
+    var header = String(headers[index] == null ? '' : headers[index]).trim().toLowerCase();
+    if (wanted.indexOf(header) !== -1) return index;
+  }
+  return -1;
+}
+
+function july26RequireHeader_(headers, names, sheetName) {
+  var index = july26FindHeader_(headers, names);
+  if (index === -1) {
+    throw new Error('Required "' + names[0] + '" header not found in ' + sheetName + '.');
+  }
+  return index;
+}
+
+function july26EnsureStatusColumns_(sheet) {
+  var headers = sheet
+    .getRange(1, 1, 1, Math.max(sheet.getLastColumn(), 1))
+    .getDisplayValues()[0];
+  var statusIndex = july26FindHeader_(headers, [JULY26_STATUS_HEADER]);
+  var sentAtIndex = july26FindHeader_(headers, [JULY26_SENT_AT_HEADER]);
+  var nextColumn = headers.length;
+
+  if (statusIndex === -1) {
+    statusIndex = nextColumn;
+    sheet.getRange(1, statusIndex + 1).setValue(JULY26_STATUS_HEADER);
+    nextColumn++;
+  }
+  if (sentAtIndex === -1) {
+    sentAtIndex = nextColumn;
+    sheet.getRange(1, sentAtIndex + 1).setValue(JULY26_SENT_AT_HEADER);
+  }
+
+  return { statusColumn: statusIndex + 1, sentAtColumn: sentAtIndex + 1 };
+}
+
+function july26ExtractDriveFileId_(url) {
+  var value = String(url == null ? '' : url).trim();
+  if (!value) return '';
+  var byPath = /\/d\/([a-zA-Z0-9_-]{10,})/.exec(value);
+  if (byPath) return byPath[1];
+  var byQuery = /[?&]id=([a-zA-Z0-9_-]{10,})/.exec(value);
+  if (byQuery) return byQuery[1];
+  return '';
+}
+
+function july26LoadPdfAttachment_(document, driveApp) {
+  var fileId = july26ExtractDriveFileId_(document.url);
+  if (!fileId) {
+    throw new Error(document.label + ' link is not a valid Google Drive file URL.');
+  }
+
+  var file;
+  try {
+    file = driveApp.getFileById(fileId);
+  } catch (error) {
+    throw new Error(document.label + ' file could not be opened: ' + error.message);
+  }
+
+  if (file.getMimeType() !== JULY26_PDF_MIME) {
+    throw new Error(document.label + ' file is not a PDF.');
+  }
+
+  var blob = file.getBlob();
+  blob.setName(document.attachmentName);
+  return blob;
+}
+
+function july26FormatTimestamp_(services) {
+  return services.utilities.formatDate(new Date(), 'Africa/Lagos', 'yyyy-MM-dd HH:mm:ss');
+}
+
+function july26IsProtectedStatus_(value) {
+  var status = String(value == null ? '' : value).trim().toUpperCase();
+  return status.indexOf('SENDING') === 0
+    || status.indexOf('SENT') === 0
+    || status.indexOf('FAILED') === 0;
+}
+
+function july26TrackByName_(spreadsheet) {
+  var tracks = Object.create(null);
+  JULY26_PARTICIPANT_TABS.forEach(function (tabName) {
+    var sheet = spreadsheet.getSheetByName(tabName);
+    if (!sheet) return;
+    var values = sheet.getDataRange().getDisplayValues();
+    if (values.length < 2) return;
+    var nameIndex = july26FindHeader_(values[0], ['Name']);
+    var trackIndex = july26FindHeader_(values[0], ['Track']);
+    if (nameIndex === -1) return;
+    values.slice(1).forEach(function (row) {
+      var key = july26NameKey_(row[nameIndex]);
+      if (!key) return;
+      var track = trackIndex === -1 ? tabName : String(row[trackIndex] || '').trim() || tabName;
+      if (!tracks[key]) tracks[key] = track;
+    });
+  });
+  return tracks;
+}
+
+function july26ReadSendRows_(sheet, options) {
+  var settings = options || {};
+  var values = sheet.getDataRange().getDisplayValues();
+  if (values.length < 2) return [];
+
+  var headers = values[0];
+  var sheetName = sheet.getName();
+  var emailIndex = july26RequireHeader_(headers, ['Email address'], sheetName);
+  var nameIndex = july26RequireHeader_(headers, ['Name'], sheetName);
+  var feedbackIndex = july26RequireHeader_(headers, ['Feedback'], sheetName);
+  var trackIndex = july26FindHeader_(headers, ['Track']);
+  var completionIndex = july26FindHeader_(headers, ['Completion']);
+  var proficiencyIndex = july26FindHeader_(headers, ['Proficiency']);
+  var attendanceUrlIndex = july26FindHeader_(headers, JULY26_ATTENDANCE_HEADERS);
+  var proficiencyUrlIndex = july26FindHeader_(headers, JULY26_PROFICIENCY_HEADERS);
+  var columns = july26EnsureStatusColumns_(sheet);
+  var tracks = settings.tracks || Object.create(null);
+
+  return values.slice(1).map(function (row, index) {
+    var attendanceUrl = attendanceUrlIndex === -1
+      ? ''
+      : String(row[attendanceUrlIndex] || '').trim();
+    var proficiencyUrl = proficiencyUrlIndex === -1
+      ? ''
+      : String(row[proficiencyUrlIndex] || '').trim();
+    var wantsAttendance = completionIndex === -1
+      ? Boolean(attendanceUrl)
+      : july26IsYes_(row[completionIndex]);
+    var wantsProficiency = proficiencyIndex === -1
+      ? Boolean(proficiencyUrl)
+      : july26IsYes_(row[proficiencyIndex]);
+    var name = String(row[nameIndex] || '').trim();
+    var track = trackIndex === -1 ? '' : String(row[trackIndex] || '').trim();
+    if (!track) track = tracks[july26NameKey_(name)] || '';
+
+    return {
+      rowNumber: index + 2,
+      statusColumn: columns.statusColumn,
+      sentAtColumn: columns.sentAtColumn,
+      status: String(row[columns.statusColumn - 1] || '').trim(),
+      record: {
+        email: String(row[emailIndex] || '').trim(),
+        name: name,
+        track: track,
+        completion: wantsAttendance ? 'YES' : 'NO',
+        attendanceUrl: wantsAttendance ? attendanceUrl : '',
+        proficiency: wantsProficiency ? 'YES' : 'NO',
+        proficiencyUrl: wantsProficiency ? proficiencyUrl : '',
+        feedbackUrl: String(row[feedbackIndex] || '').trim()
+      }
+    };
+  });
+}
+
+function july26DeliverRows_(sheet, rows, services, options) {
+  var settings = options || {};
+  var allowlist = settings.allowlist || null;
+  var counts = { sent: 0, skipped: 0, failed: 0, cancelled: false };
+  var remaining = services.mailApp.getRemainingDailyQuota();
+  var quotaStopped = false;
+
+  rows.forEach(function (row) {
+    if (quotaStopped) {
+      counts.skipped++;
+      return;
+    }
+    if (july26IsProtectedStatus_(row.status)) {
+      counts.skipped++;
+      return;
+    }
+
+    var message = july26PrepareCertificateMessage_(row.record);
+    if (!message.eligible) {
+      counts.skipped++;
+      return;
+    }
+    if (remaining - JULY26_QUOTA_RESERVE <= 0) {
+      quotaStopped = true;
+      counts.skipped++;
+      return;
+    }
+
+    var statusCell = sheet.getRange(row.rowNumber, row.statusColumn);
+    var sentAtCell = sheet.getRange(row.rowNumber, row.sentAtColumn);
+
+    try {
+      if (allowlist && allowlist.indexOf(row.record.email.toLowerCase()) === -1) {
+        throw new Error(
+          row.record.email + ' is not on the approved test list.'
+        );
+      }
+
+      var attachments = message.documents.map(function (document) {
+        return july26LoadPdfAttachment_(document, services.driveApp);
+      });
+
+      statusCell.setValue('SENDING');
+      sentAtCell.setValue('');
+      if (typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp.flush) {
+        SpreadsheetApp.flush();
+      }
+
+      services.mailApp.sendEmail({
+        to: row.record.email,
+        subject: message.subject,
+        body: message.body,
+        htmlBody: message.htmlBody,
+        name: JULY26_SENDER_NAME,
+        attachments: attachments
+      });
+
+      statusCell.setValue('SENT');
+      sentAtCell.setValue(july26FormatTimestamp_(services));
+      counts.sent++;
+      remaining--;
+    } catch (error) {
+      statusCell.setValue('FAILED: ' + error.message);
+      counts.failed++;
+    }
+  });
+
+  return counts;
+}
+
+function july26Confirm_(services, message) {
+  var ui = services.ui;
+  return ui.alert('July 26 Certificates', message, ui.ButtonSet.YES_NO) === ui.Button.YES;
+}
+
+function july26CountSendable_(rows) {
+  var total = 0;
+  rows.forEach(function (row) {
+    if (july26IsProtectedStatus_(row.status)) return;
+    if (!july26PrepareCertificateMessage_(row.record).eligible) return;
+    total++;
+  });
+  return total;
+}
+
+function july26SendCertificateTestEmails_(spreadsheet, services) {
+  var sheet = spreadsheet.getSheetByName(JULY26_TEST_SHEET);
+  if (!sheet) {
+    throw new Error('Run "Build Certificate Send Test Sheet" before sending test emails.');
+  }
+
+  var rows = july26ReadSendRows_(sheet, { tracks: july26TrackByName_(spreadsheet) });
+  var sendable = july26CountSendable_(rows);
+  if (!sendable) {
+    return { sent: 0, skipped: rows.length, failed: 0, cancelled: false };
+  }
+
+  if (!july26Confirm_(
+    services,
+    'Send ' + sendable + ' controlled test email(s) to:\n'
+      + JULY26_TEST_ALLOWLIST.join('\n')
+      + '\n\nNo participant will be emailed. Continue?'
+  )) {
+    return { sent: 0, skipped: rows.length, failed: 0, cancelled: true };
+  }
+
+  return july26DeliverRows_(sheet, rows, services, { allowlist: JULY26_TEST_ALLOWLIST });
+}
+
+function july26AssertControlledTestsPassed_(spreadsheet) {
+  var sheet = spreadsheet.getSheetByName(JULY26_TEST_SHEET);
+  if (!sheet) {
+    throw new Error('The Certificate Send Test sheet does not exist yet.');
+  }
+
+  var values = sheet.getDataRange().getDisplayValues();
+  if (values.length < 2) {
+    throw new Error('The Certificate Send Test sheet has no rows to verify.');
+  }
+
+  var headers = values[0];
+  var emailIndex = july26RequireHeader_(headers, ['Email address'], JULY26_TEST_SHEET);
+  var statusIndex = july26FindHeader_(headers, [JULY26_STATUS_HEADER]);
+  if (statusIndex === -1) {
+    throw new Error('Send the controlled test emails before approving live sending.');
+  }
+
+  JULY26_TEST_ALLOWLIST.forEach(function (address) {
+    var matches = values.slice(1).filter(function (row) {
+      return String(row[emailIndex] || '').trim().toLowerCase() === address;
+    });
+    if (matches.length !== 1) {
+      throw new Error(
+        'Expected exactly one Certificate Send Test row for ' + address
+          + ' but found ' + matches.length + '.'
+      );
+    }
+    var status = String(matches[0][statusIndex] || '').trim().toUpperCase();
+    if (status !== 'SENT') {
+      throw new Error(
+        'The controlled test email for ' + address + ' is "' + (status || 'blank')
+          + '" instead of SENT.'
+      );
+    }
+  });
+}
+
+function july26ApproveLiveSending_(spreadsheet, services) {
+  july26AssertControlledTestsPassed_(spreadsheet);
+
+  var ui = services.ui;
+  var response = ui.prompt(
+    'Enable live certificate sending',
+    'All three controlled tests are SENT.\n\n'
+      + 'Type exactly "' + JULY26_LIVE_CONFIRMATION + '" to unlock live sending.',
+    ui.ButtonSet.OK_CANCEL
+  );
+
+  if (response.getSelectedButton() !== ui.Button.OK) {
+    return { approved: false, reason: 'Approval was cancelled.' };
+  }
+  if (String(response.getResponseText() || '').trim() !== JULY26_LIVE_CONFIRMATION) {
+    return { approved: false, reason: 'The confirmation phrase did not match exactly.' };
+  }
+
+  services.properties.setProperty(JULY26_LIVE_PROPERTY, 'true');
+  return { approved: true, reason: '' };
+}
+
+function july26SendLiveCertificateEmails_(spreadsheet, services) {
+  if (String(services.properties.getProperty(JULY26_LIVE_PROPERTY) || '') !== 'true') {
+    throw new Error(
+      'Live sending is locked. Run "Approve Test and Enable Live Sending" first.'
+    );
+  }
+
+  var tabs = JULY26_PARTICIPANT_TABS.map(function (tabName) {
+    var sheet = spreadsheet.getSheetByName(tabName);
+    if (!sheet) throw new Error('Required tab not found: ' + tabName);
+    return { sheet: sheet, rows: july26ReadSendRows_(sheet, {}) };
+  });
+
+  var sendable = tabs.reduce(function (total, tab) {
+    return total + july26CountSendable_(tab.rows);
+  }, 0);
+  var totalRows = tabs.reduce(function (total, tab) {
+    return total + tab.rows.length;
+  }, 0);
+
+  if (!sendable) {
+    return { sent: 0, skipped: totalRows, failed: 0, cancelled: false };
+  }
+
+  if (!july26Confirm_(
+    services,
+    'LIVE SEND.\n\n' + sendable + ' participant(s) will receive their July 2026 '
+      + 'certificates and feedback report.\n\nThis cannot be undone. Continue?'
+  )) {
+    return { sent: 0, skipped: totalRows, failed: 0, cancelled: true };
+  }
+
+  var counts = { sent: 0, skipped: 0, failed: 0, cancelled: false };
+  tabs.forEach(function (tab) {
+    var tabCounts = july26DeliverRows_(tab.sheet, tab.rows, services, {});
+    counts.sent += tabCounts.sent;
+    counts.skipped += tabCounts.skipped;
+    counts.failed += tabCounts.failed;
+  });
+  return counts;
+}
+
+function july26Services_() {
+  return {
+    ui: SpreadsheetApp.getUi(),
+    driveApp: DriveApp,
+    mailApp: MailApp,
+    utilities: Utilities,
+    properties: PropertiesService.getScriptProperties()
+  };
+}
+
+function july26RunSendLocked_(heading, action) {
+  var ui = SpreadsheetApp.getUi();
+  var lock = LockService.getScriptLock();
+
+  if (!lock.tryLock(30000)) {
+    ui.alert('Another July 26 certificate operation is active. Try again shortly.');
+    return null;
+  }
+
+  try {
+    var spreadsheet = SpreadsheetApp.openById(JULY26_SPREADSHEET_ID);
+    var result = action(spreadsheet, july26Services_());
+    if (result && result.cancelled) {
+      ui.alert('Cancelled. No email was sent and no status was changed.');
+    } else if (result) {
+      ui.alert(
+        heading + '\n'
+          + 'Sent: ' + result.sent + '\n'
+          + 'Skipped: ' + result.skipped + '\n'
+          + 'Failed: ' + result.failed
+      );
+    }
+    return result;
+  } catch (error) {
+    ui.alert('July 26 certificate sending stopped: ' + error.message);
+    throw error;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function sendJuly26CertificateTestEmails() {
+  return july26RunSendLocked_(
+    'Controlled test emails processed.',
+    july26SendCertificateTestEmails_
+  );
+}
+
+function approveJuly26CertificateLiveSending() {
+  var ui = SpreadsheetApp.getUi();
+  var lock = LockService.getScriptLock();
+
+  if (!lock.tryLock(30000)) {
+    ui.alert('Another July 26 certificate operation is active. Try again shortly.');
+    return null;
+  }
+
+  try {
+    var result = july26ApproveLiveSending_(
+      SpreadsheetApp.openById(JULY26_SPREADSHEET_ID),
+      july26Services_()
+    );
+    ui.alert(
+      result.approved
+        ? 'Live sending is now enabled. Use "Send Live Certificate Emails" when ready.'
+        : 'Live sending remains locked. ' + result.reason
+    );
+    return result;
+  } catch (error) {
+    ui.alert('Live approval stopped: ' + error.message);
+    throw error;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function sendJuly26CertificateLiveEmails() {
+  return july26RunSendLocked_(
+    'Live certificate emails processed.',
+    july26SendLiveCertificateEmails_
+  );
 }

@@ -878,6 +878,18 @@ test('menu exposes preview and apply controls and public preview releases its lo
       label: 'Build Certificate Send Test Sheet',
       handler: 'buildJuly26CertificateTestSheet',
     },
+    {
+      label: 'Send Certificate Test Emails',
+      handler: 'sendJuly26CertificateTestEmails',
+    },
+    {
+      label: 'Approve Test and Enable Live Sending',
+      handler: 'approveJuly26CertificateLiveSending',
+    },
+    {
+      label: 'Send Live Certificate Emails',
+      handler: 'sendJuly26CertificateLiveEmails',
+    },
   ]);
   assert.equal(runtime.lock.waitMilliseconds, 30000);
   assert.equal(runtime.lock.released, true);
@@ -896,12 +908,22 @@ test('clasp configuration targets only the July 26 AP Certificate project', () =
   assert.equal(config.rootDir, 'Source');
 });
 
-test('manifest uses Africa Lagos and requests no email permissions', () => {
+test('manifest uses Africa Lagos and requests only the scopes the workflow needs', () => {
   const manifest = JSON.parse(
     fs.readFileSync(path.join(projectRoot, 'Source', 'appsscript.json'), 'utf8')
   );
 
   assert.equal(manifest.timeZone, 'Africa/Lagos');
   assert.equal(manifest.runtimeVersion, 'V8');
+  assert.deepEqual(Array.from(manifest.oauthScopes).sort(), [
+    'https://www.googleapis.com/auth/drive.readonly',
+    'https://www.googleapis.com/auth/script.container.ui',
+    'https://www.googleapis.com/auth/script.send_mail',
+    'https://www.googleapis.com/auth/spreadsheets',
+  ]);
   assert.doesNotMatch(JSON.stringify(manifest), /gmail|mail\.google/i);
+  assert.doesNotMatch(
+    fs.readFileSync(sourcePath, 'utf8'),
+    /ScriptApp\.newTrigger|timeBased/
+  );
 });
