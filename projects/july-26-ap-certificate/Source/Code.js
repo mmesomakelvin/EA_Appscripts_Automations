@@ -439,9 +439,13 @@ function july26PrepareCertificateMessage_(record) {
   var hasCertificate = wantsAttendance || wantsProficiency;
   var bothCertificates = wantsAttendance && wantsProficiency;
   var registrationLink = july26RegistrationLink_(record.track);
+  var certificateSubject = bothCertificates
+    ? 'Your Attendance and Proficiency Certificates'
+    : wantsAttendance
+      ? 'Your Attendance Certificate'
+      : 'Your Proficiency Certificate';
   var subject = hasCertificate
-    ? 'Congratulations on Completing the ' + JULY26_PROGRAM_NAME + ' - Your Certificate'
-      + (bothCertificates ? 's' : '')
+    ? 'Congratulations on Completing the ' + JULY26_PROGRAM_NAME + ' - ' + certificateSubject
     : 'Your ' + JULY26_PROGRAM_PERIOD + ' ' + JULY26_PROGRAM_NAME + ' Feedback Report';
 
   var blocks = [];
