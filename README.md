@@ -65,7 +65,9 @@ in that project to confirm Git excludes it.
 3. Choose **Facilitator Emails → Send test to myself**. Approve the requested
    Google permissions on first use. Only your signed-in account receives the test.
 4. Look for **[TEST] Happy New Year from EduBridge Academy!** in your inbox.
-   Check that the full image appears centered on desktop and fits your phone.
+   The preview and test use the first ready facilitator's name, or **Dear Facilitator,**
+   if the list is empty. Check that the greeting appears above the centered artwork
+   and that the full image fits your phone.
    The email embeds the PNG directly. Plain-text readers get the message in
    `newYearGreeting_`. The test leaves the live delivery log untouched.
 
@@ -73,7 +75,8 @@ in that project to confirm Git excludes it.
 
 Choose **Facilitator Emails → Send New Year greetings**. Check the sending account
 and count. Type the exact confirmation shown, such as `SEND 35` for 35 ready
-addresses, to send one email per address. Cancel to exit without sending.
+addresses, to send one email per address. Each greeting uses the full name from
+the **Facilitators** column, for example **Dear Ada Okafor,**. Cancel to exit without sending.
 
 The script records each address in Script Properties by Lagos calendar year.
 A repeat run skips sent and pending addresses. If delivery stops, check the

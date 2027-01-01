@@ -70,20 +70,22 @@ test('preview and test leave the campaign untouched and only send to the operato
   api.previewNewYearGreeting();
   assert.match(alerts[0], /2 ready.*1 duplicates/);
   assert.match(alerts[0], /rows 5, 6/);
+  assert.match(alerts[0], /Dear Ada,[\s\S]*<img/);
   assert.match(alerts[0], /src="data:image\/png;base64,aW1hZ2U="/);
   assert.equal(mail.length, 0);
   api.sendNewYearTest();
   assert.deepEqual(mail.map(m => m.to), ['operator@example.org']);
   assert.match(mail[0].subject, /^\[TEST\]/);
-  assertArtwork(mail[0]);
+  assertArtwork(mail[0], 'Ada');
   assert.deepEqual(history, {});
 });
 
-function assertArtwork(message) {
+function assertArtwork(message, name) {
   assert.match(message.htmlBody, /align="center"/);
   assert.match(message.htmlBody, /src="cid:greeting"/);
   assert.match(message.htmlBody, /width:100%;max-width:600px;height:auto/);
-  assert.equal(message.htmlBody.replace(/<[^>]+>/g, ''), '');
+  assert.equal(message.htmlBody.split('<img')[0].replace(/<[^>]+>/g, ''), 'Dear ' + name + ',');
+  assert.ok(message.body.startsWith('Dear ' + name + ',\n\n'));
   assert.equal(message.inlineImages.greeting.type, 'image/png');
   assert.equal(message.inlineImages.greeting.bytes.toString(), 'image');
   assert.match(message.body, /Grateful to you![\s\S]*2027/);
@@ -94,9 +96,30 @@ test('confirmed delivery embeds the artwork once per distinct email and skips re
   api.sendNewYearGreetings();
   api.sendNewYearGreetings();
   assert.deepEqual(mail.map(m => m.to), ['ada@example.org', 'kay@example.org']);
-  mail.forEach(assertArtwork);
+  assertArtwork(mail[0], 'Ada');
+  assertArtwork(mail[1], 'Kay');
   assert.equal(history['new-year:2027:kay@example.org'], 'sent');
   assert.equal(lock.held, false);
+});
+
+test('the greeting keeps full names and treats sheet names as text', () => {
+  const rows = list();
+  rows[1][0] = '  Dr. Ada  O\'Neil & <Team> ';
+  const { api, mail, alerts } = setup(rows);
+  api.previewNewYearGreeting();
+  api.sendNewYearGreetings();
+  for (const html of [alerts[0], mail[0].htmlBody]) {
+    assert.match(html, /Dear Dr\. Ada O'Neil &amp; &lt;Team&gt;,/);
+  }
+  assert.ok(mail[0].body.startsWith("Dear Dr. Ada O'Neil & <Team>,"));
+});
+
+test('preview and self-test use a generic greeting when no facilitator is ready', () => {
+  const { api, mail, alerts } = setup([['Facilitators', 'Email']]);
+  api.previewNewYearGreeting();
+  api.sendNewYearTest();
+  assert.match(alerts[0], /Dear Facilitator,/);
+  assertArtwork(mail[0], 'Facilitator');
 });
 
 test('a wrong count, changed list or low quota prevents sending', () => {

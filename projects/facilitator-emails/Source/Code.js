@@ -9,23 +9,31 @@ function onOpen() {
 
 const NEW_YEAR_SUBJECT = 'Happy New Year from EduBridge Academy!';
 
-function newYearImageHtml_(src) {
+function newYearHtml_(name, src) {
+  const safeName = name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">' +
+    '<tr><td align="center" style="padding:8px 0 16px;font:18px/26px Arial,sans-serif">' +
+    'Dear ' + safeName + ',</td></tr>' +
     '<tr><td align="center"><img src="' + src + '" width="600" ' +
     'style="display:block;width:100%;max-width:600px;height:auto;border:0;margin:0 auto" ' +
     'alt="Grateful to you! Thank you for teaching our learners in 2026. Happy New Year 2027 from EduBridge Academy!">' +
     '</td></tr></table>';
 }
 
-function newYearGreeting_(year) {
+function newYearImage_(year) {
   if (year !== '2027') throw new Error('Update the 2027 artwork before starting another year.');
   const bytes = Utilities.base64Decode(newYearArtwork_());
+  return Utilities.newBlob(bytes, 'image/png', 'EduBridge-New-Year-2027.png');
+}
+
+function newYearGreeting_(name, image) {
   return {
     name: 'EduBridge Academy',
     subject: NEW_YEAR_SUBJECT,
-    htmlBody: newYearImageHtml_('cid:greeting'),
-    inlineImages: { greeting: Utilities.newBlob(bytes, 'image/png', 'EduBridge-New-Year-2027.png') },
+    htmlBody: newYearHtml_(name, 'cid:greeting'),
+    inlineImages: { greeting: image },
     body: [
+      'Dear ' + name + ',',
       'Grateful to you!',
       'Behind every confident learner in 2026 was someone willing to explain it one more time. ' +
         'That was you. Thank you for your time, your patience, and your heart. ' +
@@ -83,10 +91,14 @@ function newYearPlan_() {
   return { year, ready, summary };
 }
 
+function newYearSampleName_(plan) {
+  return plan.ready.length ? plan.ready[0].name : 'Facilitator';
+}
+
 function previewNewYearGreeting() {
   const plan = newYearPlan_();
   const html = '<p style="white-space:pre-line">' + plan.summary + '</p>' +
-    newYearImageHtml_('data:image/png;base64,' + newYearArtwork_());
+    newYearHtml_(newYearSampleName_(plan), 'data:image/png;base64,' + newYearArtwork_());
   const preview = HtmlService.createHtmlOutput(html).setWidth(640).setHeight(700);
   SpreadsheetApp.getUi().showModalDialog(preview, NEW_YEAR_SUBJECT);
 }
@@ -94,8 +106,8 @@ function previewNewYearGreeting() {
 function sendNewYearTest() {
   const to = Session.getEffectiveUser().getEmail();
   if (!to) throw new Error('Could not identify your test inbox.');
-  const year = Utilities.formatDate(new Date(), 'Africa/Lagos', 'yyyy');
-  const message = newYearGreeting_(year);
+  const plan = newYearPlan_();
+  const message = newYearGreeting_(newYearSampleName_(plan), newYearImage_(plan.year));
   message.subject = '[TEST] ' + message.subject;
   MailApp.sendEmail({ ...message, to });
   SpreadsheetApp.getUi().alert('Test sent to ' + to);
@@ -136,13 +148,13 @@ function deliverNewYearGreetings_(confirmed) {
   }
 
   const history = PropertiesService.getScriptProperties();
-  const message = newYearGreeting_(current.year);
+  const image = newYearImage_(current.year);
   let sent = 0;
   for (const recipient of current.ready) {
     // Reserve first so a timeout after MailApp accepts the message cannot cause a duplicate.
     history.setProperty(recipient.key, 'pending');
     try {
-      MailApp.sendEmail({ ...message, to: recipient.email });
+      MailApp.sendEmail({ ...newYearGreeting_(recipient.name, image), to: recipient.email });
       history.setProperty(recipient.key, 'sent');
       sent++;
     } catch (error) {
