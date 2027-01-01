@@ -723,7 +723,7 @@ clasp.cmd status
 clasp.cmd push --force
 ```
 
-Expected: script ID `16LMmr9kRkZFP3e2YTLLC-lYhHlkIZ7ssTyUmYkJyfcjl1nvx2lS_cVeL`, nine numbered JavaScript files plus `appsscript.json`, and `Pushed 10 files.`
+Expected: script ID `<LOCAL_SCRIPT_ID>`, nine numbered JavaScript files plus `appsscript.json`, and `Pushed 10 files.`
 
 - [ ] **Step 6: Perform preview and TEST verification**
 

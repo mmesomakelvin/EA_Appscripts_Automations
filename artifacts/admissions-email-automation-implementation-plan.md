@@ -778,7 +778,7 @@ clasp.cmd status
 clasp.cmd push --force
 ```
 
-Expected: clasp targets script `16LMmr9kRkZFP3e2YTLLC-lYhHlkIZ7ssTyUmYkJyfcjl1nvx2lS_cVeL`, lists the manifest plus eight JavaScript source files, and reports `Pushed 9 files.`
+Expected: clasp targets script `<LOCAL_SCRIPT_ID>`, lists the manifest plus eight JavaScript source files, and reports `Pushed 9 files.`
 
 - [ ] **Step 6: Test the email without touching a student row**
 

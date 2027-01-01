@@ -20,6 +20,7 @@ Automation repository for EduBridge Academy Google Apps Script projects.
 - `projects/july-26-ap-certificate/.clasp.json` (July 26 AP Certificate deployment target)
 - `projects/july-26-ap-certificate/Source/Code.js` (feedback PDF matching automation)
 - `projects/july-26-ap-certificate/Source/appsscript.json` (July 26 AP Certificate manifest)
+- `projects/facilitator-emails/Source/` (facilitator New Year greetings)
 - `tests/` (dependency-free Node tests for payment rules and spreadsheet behavior)
 - `artifacts/` (design and phased implementation records)
 - `docs/superpowers/` (approved designs and implementation plans)
@@ -31,13 +32,69 @@ Each Google Apps Script project has its own clasp configuration. Always run clas
 - The repository-root `.clasp.json` deploys the Data School files in `Source/`.
 - `projects/project-finance-automations/.clasp.json` deploys only Project Finance files in `projects/project-finance-automations/Source/`.
 - `projects/july-26-ap-certificate/.clasp.json` deploys only the July 26 AP Certificate files in `projects/july-26-ap-certificate/Source/`.
+- `projects/facilitator-emails/.clasp.json` targets the facilitator spreadsheet.
 - Never copy one project's script ID into another project's `.clasp.json`.
 
-## Script ID Note
+## Keep Apps Script IDs local
 
-- Each Apps Script project has its own unique `scriptId`
-- If you bind the same codebase to another spreadsheet, it will get a different `scriptId`
-- Same code can be pushed to multiple spreadsheets, but each bound project is a separate Apps Script project
+Git ignores `.clasp.json`, named `.clasp.*.json` configurations and `.clasprc.json`
+at every level. Keep actual script IDs in local configurations. Use
+`<LOCAL_SCRIPT_ID>` in documentation and examples. Git ignore rules match file
+names, so an ID pasted into a tracked file will still appear in Git.
+
+On a new laptop, open the target spreadsheet, go to **Extensions → Apps Script →
+Project Settings**, and copy its Script ID. Create `.clasp.json` in the corresponding
+project folder and replace the placeholder locally.
+
+```json
+{"scriptId":"<LOCAL_SCRIPT_ID>","rootDir":"Source"}
+```
+
+Check that the file exists in the current project before running clasp. If it is
+missing, clasp can use a parent folder's configuration. Run `git check-ignore .clasp.json`
+in that project to confirm Git excludes it.
+
+## Facilitator New Year emails
+
+### Preview and test the 2027 greeting
+
+1. Open the facilitator spreadsheet with the account you want to send from. Reload the sheet.
+2. Choose **Facilitator Emails → Preview New Year greeting**. Review the artwork,
+   recipient count and any skipped rows. The script reads **Facilitators** and
+   **Email** from row 1 of **Sheet1**.
+3. Choose **Facilitator Emails → Send test to myself**. Approve the requested
+   Google permissions on first use. Only your signed-in account receives the test.
+4. Look for **[TEST] Happy New Year from EduBridge Academy!** in your inbox.
+   Check that the full image appears centered on desktop and fits your phone.
+   The email embeds the PNG directly. Plain-text readers get the message in
+   `newYearGreeting_`. The test leaves the live delivery log untouched.
+
+### Send to facilitators
+
+Choose **Facilitator Emails → Send New Year greetings**. Check the sending account
+and count. Type the exact confirmation shown, such as `SEND 35` for 35 ready
+addresses, to send one email per address. Cancel to exit without sending.
+
+The script records each address in Script Properties by Lagos calendar year.
+A repeat run skips sent and pending addresses. If delivery stops, check the
+reported row against the sending account's mail before clearing its pending
+property and retrying. The 2027 artwork has a year check to prevent reuse in later years.
+
+### Deploy from a fresh checkout
+
+From the repository root, run the following after creating the facilitator project's
+local clasp configuration. Supply the original PNG path on your computer.
+
+```powershell
+cd projects/facilitator-emails
+node embed-artwork.js "$env:USERPROFILE\Downloads\Thank You Instagram Post.png"
+clasp.cmd -P . status
+```
+
+Verify that clasp lists `Source/Code.js`, `Source/appsscript.json` and
+`Source/Artwork.js`. The generated artwork file is ignored by Git. Run
+`clasp.cmd -P . push` to save all three files to Apps Script. Reload the sheet
+and use the preview and test steps above.
 
 ## Safe Data School Push Commands
 
@@ -46,7 +103,7 @@ clasp.cmd status
 clasp.cmd push
 ```
 
-`clasp.cmd status` should show all eight numbered script files plus `appsscript.json`.
+`clasp.cmd status` should show all nine numbered script files plus `appsscript.json`.
 
 If clasp reports `Skipping push` after an intentional verified change, use `clasp.cmd push --force` only after confirming `.clasp.json` contains the intended script ID.
 
@@ -57,7 +114,6 @@ On Windows PowerShell, use `clasp.cmd` because the local script execution policy
 ### Deployment target
 
 - Apps Script project: `Project Finance Automations`
-- Script ID: `1x06LwqrZbmsqx5CIBROOq6tM4DW_lw_IkoCkFU9l7248x90-gJYGIDRr`
 - Local project: `projects/project-finance-automations`
 
 From the Project Finance directory, verify the target before every push:
@@ -110,7 +166,6 @@ To add a visible Google Sheets button:
 
 ### Deployment target
 
-- Apps Script project ID: `16vf2drSsi3semwAvZE5pPqvnDOfX3mV8yozWdq6iqoHjp8QFJdMXMip6`
 - Spreadsheet: `JULY 26 AP CERTIFICATE LIST`
 - Spreadsheet ID: `1QWSECQeRX3UriDMVue51XBbs4I_nIcU4olnheEReXug`
 - Feedback PDF folder ID: `1zVhqM7vpqu5upmbhunnRWtCcc3AnFPua`

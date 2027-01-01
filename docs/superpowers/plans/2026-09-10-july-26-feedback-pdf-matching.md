@@ -14,7 +14,7 @@
 
 - Spreadsheet ID: `1QWSECQeRX3UriDMVue51XBbs4I_nIcU4olnheEReXug`.
 - Drive folder ID: `1zVhqM7vpqu5upmbhunnRWtCcc3AnFPua`.
-- Apps Script ID: `16vf2drSsi3semwAvZE5pPqvnDOfX3mV8yozWdq6iqoHjp8QFJdMXMip6`.
+- Apps Script ID: `<LOCAL_SCRIPT_ID>`.
 - Participant tabs are exactly `Finance` and `Management Consulting`.
 - Required headers are `Name` and `Feedback`; `Email address` is included in the review output.
 - Existing nonblank Feedback cells must never be overwritten.
@@ -337,7 +337,7 @@ git commit -m "Add July 26 feedback review workflow"
 ```javascript
 test('clasp configuration targets only the July 26 Apps Script project', () => {
   const config = JSON.parse(fs.readFileSync(path.join(projectRoot, '.clasp.json'), 'utf8'));
-  assert.equal(config.scriptId, '16vf2drSsi3semwAvZE5pPqvnDOfX3mV8yozWdq6iqoHjp8QFJdMXMip6');
+  assert.equal(config.scriptId, '<LOCAL_SCRIPT_ID>');
   assert.equal(config.rootDir, 'Source');
 });
 
@@ -360,7 +360,7 @@ Expected: FAIL because `.clasp.json` and `appsscript.json` are absent.
 
 ```json
 {
-  "scriptId": "16vf2drSsi3semwAvZE5pPqvnDOfX3mV8yozWdq6iqoHjp8QFJdMXMip6",
+  "scriptId": "<LOCAL_SCRIPT_ID>",
   "rootDir": "Source"
 }
 ```
@@ -429,7 +429,7 @@ Expected: every test PASS with zero failures.
 
 Run from `projects/july-26-ap-certificate`: `clasp.cmd status`
 
-Expected: only `Source/Code.js` and `Source/appsscript.json` are listed for script ID `16vf2drSsi3semwAvZE5pPqvnDOfX3mV8yozWdq6iqoHjp8QFJdMXMip6`.
+Expected: only `Source/Code.js` and `Source/appsscript.json` are listed for script ID `<LOCAL_SCRIPT_ID>`.
 
 - [ ] **Step 3: Push the isolated Apps Script project**
 

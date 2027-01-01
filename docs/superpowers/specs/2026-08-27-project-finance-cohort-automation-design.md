@@ -9,7 +9,6 @@ This project must remain isolated from the existing Data School Apps Script depl
 ## Apps Script project
 
 - Project name: `Project Finance Automations`
-- Script ID: `1x06LwqrZbmsqx5CIBROOq6tM4DW_lw_IkoCkFU9l7248x90-gJYGIDRr`
 - The project will have its own source directory and `.clasp.json` configuration.
 - Deploying this project must not push files to the existing Data School Apps Script project.
 

@@ -6,7 +6,7 @@ Status: Approved for planning
 
 Repository: `mmesomakelvin/Data-School-SE-Automations`
 
-Target Apps Script ID: `16LMmr9kRkZFP3e2YTLLC-lYhHlkIZ7ssTyUmYkJyfcjl1nvx2lS_cVeL`
+Target Apps Script ID: `<LOCAL_SCRIPT_ID>`
 
 ## Objective
 
@@ -236,7 +236,7 @@ Unrelated modules should not be rewritten merely for consistency. Any refactor m
 
 - Automated verification: 32 tests passed with 0 failures on 2026-08-03.
 - Syntax verification: all seven numbered Apps Script JavaScript files passed `node --check`.
-- Clasp target: `16LMmr9kRkZFP3e2YTLLC-lYhHlkIZ7ssTyUmYkJyfcjl1nvx2lS_cVeL`.
+- Clasp target: `<LOCAL_SCRIPT_ID>`.
 - Clasp deployment: forced push completed successfully with 8 tracked files.
 - Git phase commits:
   - `100da3f` — tested payment rules.

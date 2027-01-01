@@ -11,7 +11,7 @@ This phase will not send email.
 - Spreadsheet ID: `1QWSECQeRX3UriDMVue51XBbs4I_nIcU4olnheEReXug`
 - Spreadsheet title: `JULY 26 AP CERTIFICATE LIST`
 - Certificate folder ID: `1zVhqM7vpqu5upmbhunnRWtCcc3AnFPua`
-- Apps Script ID: `16vf2drSsi3semwAvZE5pPqvnDOfX3mV8yozWdq6iqoHjp8QFJdMXMip6`
+- Apps Script ID: `<LOCAL_SCRIPT_ID>`
 - Participant tabs: `Finance` and `Management Consulting`
 
 The project will live in `projects/july-26-ap-certificate` with its own source directory and `.clasp.json` configuration so that clasp pushes only this certificate automation to the supplied Apps Script project.

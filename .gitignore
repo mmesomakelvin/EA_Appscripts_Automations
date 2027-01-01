@@ -1,1 +1,5 @@
 .worktrees/
+.clasp.json
+.clasp.*.json
+.clasprc.json
+projects/facilitator-emails/Source/Artwork.js

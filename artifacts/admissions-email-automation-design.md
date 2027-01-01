@@ -16,7 +16,7 @@ Implementation branch: `agent/admissions-email-automation`
 - Apps Script syntax verification: all 8 JavaScript source files passed `node --check`.
 - `git diff --check`: passed with no whitespace errors.
 - GitHub push: all four implementation phases are present on the remote branch.
-- Clasp deployment on 2026-08-04: `Pushed 9 files.` to script ID `16LMmr9kRkZFP3e2YTLLC-lYhHlkIZ7ssTyUmYkJyfcjl1nvx2lS_cVeL`.
+- Clasp deployment on 2026-08-04: `Pushed 9 files.` to script ID `<LOCAL_SCRIPT_ID>`.
 - Safe test-email checkpoint on 2026-08-04: the operator confirmed receipt from `edubridgeadmissions@gmail.com`; the `[TEST] Admission to EduBridge Academy Data School` subject and formatted HTML content were visible in the supplied screenshot.
 - One-time setup and controlled live verification remain pending.
 

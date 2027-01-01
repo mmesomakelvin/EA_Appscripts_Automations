@@ -584,7 +584,7 @@ User test after deployment: preview payment reminders and confirm a student with
 
 **Interfaces:**
 - Consumes: all implemented and tested behavior from Tasks 1–4.
-- Produces: repository/operator documentation and a clasp configuration targeting `16LMmr9kRkZFP3e2YTLLC-lYhHlkIZ7ssTyUmYkJyfcjl1nvx2lS_cVeL`.
+- Produces: repository/operator documentation and a clasp configuration targeting `<LOCAL_SCRIPT_ID>`.
 
 - [x] **Step 1: Update the README with plain-language operating steps**
 
@@ -604,7 +604,7 @@ Document:
 Change only `.clasp.json`'s `scriptId`:
 
 ```json
-"scriptId": "16LMmr9kRkZFP3e2YTLLC-lYhHlkIZ7ssTyUmYkJyfcjl1nvx2lS_cVeL"
+"scriptId": "<LOCAL_SCRIPT_ID>"
 ```
 
 Keep `rootDir`, extensions, and the remaining clasp settings unchanged.

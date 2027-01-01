@@ -8,7 +8,7 @@ Add a gated certificate-delivery workflow to the July 26 AP Certificate Apps Scr
 
 - Spreadsheet: `JULY 26 AP CERTIFICATE LIST`
 - Spreadsheet ID: `1QWSECQeRX3UriDMVue51XBbs4I_nIcU4olnheEReXug`
-- Apps Script ID: `16vf2drSsi3semwAvZE5pPqvnDOfX3mV8yozWdq6iqoHjp8QFJdMXMip6`
+- Apps Script ID: `<LOCAL_SCRIPT_ID>`
 - Test tab: `Certificate Send Test`
 - Participant tabs: `Finance` and `Management Consulting`
 - Program: EduBridge Academy Global Analyst Program

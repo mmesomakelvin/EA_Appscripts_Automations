@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Apps Script project ID is `1x06LwqrZbmsqx5CIBROOq6tM4DW_lw_IkoCkFU9l7248x90-gJYGIDRr`.
+- Apps Script project ID is `<LOCAL_SCRIPT_ID>`.
 - Do not modify the root `.clasp.json` or deploy Project Finance files to the Data School Apps Script project.
 - `Cohort 2` copies only source columns B, C, D and E from `Form Responses 1`.
 - Exclude red-family rows; include yellow, blue and uncoloured rows; never copy source background colours.
@@ -124,7 +124,7 @@ Create `projects/project-finance-automations/.clasp.json`:
 
 ```json
 {
-  "scriptId": "1x06LwqrZbmsqx5CIBROOq6tM4DW_lw_IkoCkFU9l7248x90-gJYGIDRr",
+  "scriptId": "<LOCAL_SCRIPT_ID>",
   "rootDir": "Source",
   "scriptExtensions": [".js", ".gs"],
   "htmlExtensions": [".html"],
@@ -562,7 +562,7 @@ node --test tests/*.test.js
 clasp.cmd status
 ```
 
-Run `clasp.cmd status` from `projects/project-finance-automations` and verify that only `Source/Code.js` and `Source/appsscript.json` target script ID `1x06LwqrZbmsqx5CIBROOq6tM4DW_lw_IkoCkFU9l7248x90-gJYGIDRr`.
+Run `clasp.cmd status` from `projects/project-finance-automations` and verify that only `Source/Code.js` and `Source/appsscript.json` target script ID `<LOCAL_SCRIPT_ID>`.
 
 - [ ] **Step 3: Commit documentation**
 
