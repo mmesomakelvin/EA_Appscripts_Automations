@@ -2,12 +2,14 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('Facilitator Emails')
     .addItem('Preview New Year greeting', 'previewNewYearGreeting')
     .addItem('Send test to myself', 'sendNewYearTest')
+    .addItem('Refresh New Year report', 'refreshNewYearReport')
     .addSeparator()
     .addItem('Send New Year greetings', 'sendNewYearGreetings')
     .addToUi();
 }
 
 const NEW_YEAR_SUBJECT = 'Happy New Year from EduBridge Academy!';
+const NEW_YEAR_REPORT = 'New Year Report';
 
 function newYearHtml_(name, src) {
   const safeName = name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -59,6 +61,7 @@ function newYearPlan_() {
   const history = PropertiesService.getScriptProperties().getProperties();
   const seen = new Set();
   const ready = [];
+  const report = [];
   const invalid = [];
   const pending = [];
   let sent = 0;
@@ -68,19 +71,30 @@ function newYearPlan_() {
     const email = row[emailIndex].trim().toLowerCase();
     if (!name && !email) return;
     const rowNumber = index + 2;
+    const entry = { rowNumber, name, email, status: 'Ready', sentAt: '' };
+    report.push(entry);
     if (!name || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)) {
+      entry.status = !name ? 'Skipped: missing name' : 'Skipped: invalid email';
       invalid.push(rowNumber);
       return;
     }
     if (seen.has(email)) {
+      entry.status = 'Skipped: duplicate';
       duplicates++;
       return;
     }
     seen.add(email);
     const key = 'new-year:' + year + ':' + email;
-    if (history[key] === 'sent') sent++;
-    else if (history[key]) pending.push(rowNumber);
-    else ready.push({ name, email, key, rowNumber });
+    if (history[key] === 'sent') {
+      entry.status = 'Sent';
+      entry.sentAt = history[key + ':sentAt'] || '';
+      sent++;
+    } else if (history[key]) {
+      entry.status = 'Check delivery';
+      pending.push(rowNumber);
+    } else {
+      ready.push({ name, email, key, rowNumber, reportRow: report.length + 1 });
+    }
   });
 
   const summary = [
@@ -88,7 +102,47 @@ function newYearPlan_() {
     invalid.length ? 'Skipped missing names or invalid addresses on rows ' + invalid.join(', ') : '',
     pending.length ? 'Check delivery for pending rows ' + pending.join(', ') : '',
   ].filter(Boolean).join('\n');
-  return { year, ready, summary };
+  return { year, ready, summary, report };
+}
+
+function writeNewYearReport_(plan) {
+  const book = SpreadsheetApp.getActiveSpreadsheet();
+  const headers = ['Sheet1 row', 'Facilitator', 'Email', 'Status', 'Sent (Lagos time)', 'Year'];
+  const sheet = book.getSheetByName(NEW_YEAR_REPORT) || book.insertSheet(NEW_YEAR_REPORT);
+  const last = sheet.getLastRow();
+  if (last && sheet.getRange(1, 1, 1, headers.length).getDisplayValues()[0].join('|') !== headers.join('|')) {
+    throw new Error('Rename the existing New Year Report tab to protect its contents, then try again.');
+  }
+
+  // Names and addresses are displayed text from Sheet1. Keep them literal in the report.
+  const literal = value => value.startsWith('=') ? "'" + value : value;
+  const rows = plan.report.map(entry => [
+    entry.rowNumber, literal(entry.name), literal(entry.email), entry.status, entry.sentAt, plan.year,
+  ]);
+  sheet.getRange(1, 1, rows.length + 1, headers.length).setValues([headers, ...rows]);
+  if (last > rows.length + 1) {
+    sheet.getRange(rows.length + 2, 1, last - rows.length - 1, headers.length).clearContent();
+  }
+  if (!last) {
+    sheet.setFrozenRows(1);
+    sheet.getRange(1, 1, 1, headers.length).setBackground('#154C53').setFontColor('#FFFFFF').setFontWeight('bold');
+    [100, 220, 285, 200, 180, 75].forEach((width, i) => sheet.setColumnWidth(i + 1, width));
+  }
+  SpreadsheetApp.flush();
+  return sheet;
+}
+
+function refreshNewYearReport() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  let plan;
+  try {
+    plan = newYearPlan_();
+    writeNewYearReport_(plan);
+  } finally {
+    lock.releaseLock();
+  }
+  SpreadsheetApp.getUi().alert('New Year Report updated.\n' + plan.summary);
 }
 
 function newYearSampleName_(plan) {
@@ -116,7 +170,7 @@ function sendNewYearTest() {
 function sendNewYearGreetings() {
   const ui = SpreadsheetApp.getUi();
   const plan = newYearPlan_();
-  if (!plan.ready.length) return ui.alert(plan.summary);
+  if (!plan.ready.length) return refreshNewYearReport();
 
   const confirmation = 'SEND ' + plan.ready.length;
   const response = ui.prompt('Send New Year greetings', [
@@ -143,6 +197,7 @@ function deliverNewYearGreetings_(confirmed) {
   if (JSON.stringify(current) !== JSON.stringify(confirmed)) {
     return 'The list or delivery status changed. Preview again before sending.';
   }
+  const report = writeNewYearReport_(current);
   if (MailApp.getRemainingDailyQuota() < current.ready.length) {
     return 'Insufficient daily email quota for this list. Try again later.';
   }
@@ -151,17 +206,25 @@ function deliverNewYearGreetings_(confirmed) {
   const image = newYearImage_(current.year);
   let sent = 0;
   for (const recipient of current.ready) {
+    const status = report.getRange(recipient.reportRow, 4, 1, 2);
     // Reserve first so a timeout after MailApp accepts the message cannot cause a duplicate.
+    let sentAt;
     history.setProperty(recipient.key, 'pending');
     try {
       MailApp.sendEmail({ ...newYearGreeting_(recipient.name, image), to: recipient.email });
-      history.setProperty(recipient.key, 'sent');
+      sentAt = Utilities.formatDate(new Date(), 'Africa/Lagos', 'yyyy-MM-dd HH:mm:ss');
+      history.setProperties({ [recipient.key]: 'sent', [recipient.key + ':sentAt']: sentAt });
       sent++;
     } catch (error) {
       console.error(error);
+      status.setValues([['Check delivery', '']]);
+      SpreadsheetApp.flush();
       return 'Sent ' + sent + '. Check delivery for row ' + recipient.rowNumber +
         ' before clearing its pending entry. Run again to continue with the other rows.';
     }
+    // A report write failure must never undo a successful send.
+    status.setValues([['Sent', sentAt]]);
+    SpreadsheetApp.flush();
   }
-  return 'Sent ' + sent + ' individual New Year greetings.';
+  return 'Sent ' + sent + ' individual New Year greetings. See New Year Report for details.';
 }

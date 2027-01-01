@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadAppsScript } = require('./apps-script-loader');
+const { FakeSheet, FakeWorkbook } = require('./fake-spreadsheet');
 
 function setup(rows) {
   const mail = [];
@@ -21,13 +22,16 @@ function setup(rows) {
     waitLock() { this.held = true; },
     releaseLock() { this.held = false; },
   };
-  const sheet = { getDataRange: () => ({ getDisplayValues: () => rows }) };
+  const sheet = new FakeSheet('Sheet1', rows);
+  sheet.values = rows;
+  const book = new FakeWorkbook([sheet]);
   const { exports: api } = loadAppsScript(
     'projects/facilitator-emails/Source/Code.js',
-    '({previewNewYearGreeting, sendNewYearTest, sendNewYearGreetings})',
+    '({previewNewYearGreeting, sendNewYearTest, sendNewYearGreetings, refreshNewYearReport})',
     {
       SpreadsheetApp: {
-        getActiveSpreadsheet: () => ({ getSheetByName: name => name === 'Sheet1' && sheet }),
+        getActiveSpreadsheet: () => book,
+        flush() {},
         getUi: () => ui,
       },
       Session: { getEffectiveUser: () => ({ getEmail: () => 'operator@example.org' }) },
@@ -35,6 +39,7 @@ function setup(rows) {
       PropertiesService: { getScriptProperties: () => ({
         getProperties: () => ({ ...history }),
         setProperty: (key, value) => { history[key] = value; },
+        setProperties: values => Object.assign(history, values),
       }) },
       HtmlService: { createHtmlOutput: html => ({
         setWidth() { return this; },
@@ -42,7 +47,7 @@ function setup(rows) {
       }) },
       newYearArtwork_: () => 'aW1hZ2U=',
       Utilities: {
-        formatDate: () => '2027',
+        formatDate: (_, zone, format) => format === 'yyyy' ? '2027' : '2027-01-01 09:30:00',
         base64Decode: value => Buffer.from(value, 'base64'),
         newBlob: (bytes, type, name) => ({ bytes, type, name }),
       },
@@ -50,7 +55,7 @@ function setup(rows) {
       console: { error() {} },
     }
   );
-  return { api, mail, history, alerts, ui, mailApp, lock };
+  return { api, mail, history, alerts, ui, mailApp, lock, book };
 }
 
 function list() {
@@ -150,6 +155,62 @@ test('an interrupted delivery holds the uncertain row for review and releases th
   api.previewNewYearGreeting();
   assert.match(alerts[1], /1 ready/);
   assert.match(alerts[1], /pending rows 2/);
+});
+
+test('refresh lists current rows and old delivery records without sending or changing Sheet1', () => {
+  const rows = list();
+  rows[1][0] = '=1+1';
+  const { api, mail, history, book } = setup(rows);
+  history['new-year:2027:kay@example.org'] = 'sent';
+  api.refreshNewYearReport();
+  const report = book.getSheetByName('New Year Report');
+  assert.deepEqual(report.values.slice(1).map(row => row[3]), [
+    'Ready', 'Skipped: duplicate', 'Sent', 'Skipped: invalid email', 'Skipped: missing name',
+  ]);
+  assert.equal(report.values[1][1], "'=1+1");
+  assert.equal(report.values[3][4], '');
+  assert.equal(book.getSheetByName('Sheet1').values[1][0], '=1+1');
+  rows.splice(2);
+  api.refreshNewYearReport();
+  assert.equal(report.getLastRow(), 2);
+  assert.equal(mail.length, 0);
+});
+
+test('the report updates during sending and retains Lagos times after refresh', () => {
+  const { api, book, mailApp } = setup(list());
+  const send = mailApp.sendEmail;
+  mailApp.sendEmail = message => {
+    const report = book.getSheetByName('New Year Report');
+    if (message.to === 'kay@example.org') assert.equal(report.values[1][3], 'Sent');
+    send(message);
+  };
+  api.sendNewYearGreetings();
+  api.refreshNewYearReport();
+  const report = book.getSheetByName('New Year Report');
+  for (const i of [1, 3]) {
+    assert.deepEqual(report.values[i].slice(3), ['Sent', '2027-01-01 09:30:00', '2027']);
+  }
+});
+
+test('uncertain sends stay flagged on retry while the next row is ready', () => {
+  const { api, book, mailApp } = setup(list());
+  mailApp.sendEmail = () => { throw new Error('Interrupted'); };
+  api.sendNewYearGreetings();
+  api.refreshNewYearReport();
+  const report = book.getSheetByName('New Year Report');
+  assert.equal(report.values[1][3], 'Check delivery');
+  assert.equal(report.values[3][3], 'Ready');
+});
+
+test('an unrelated tab with the report name prevents sending before any data is replaced', () => {
+  const { api, book, mail, history, lock } = setup(list());
+  const sheet = book.insertSheet('New Year Report');
+  sheet.getRange(1, 1).setValue('Personal notes');
+  assert.throws(api.sendNewYearGreetings, /Rename/);
+  assert.equal(sheet.values[0][0], 'Personal notes');
+  assert.equal(mail.length, 0);
+  assert.deepEqual(history, {});
+  assert.equal(lock.held, false);
 });
 
 test('missing facilitator headers block delivery', () => {

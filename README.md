@@ -73,15 +73,29 @@ in that project to confirm Git excludes it.
 
 ### Send to facilitators
 
+Choose **Facilitator Emails → Refresh New Year report** to create or update the
+**New Year Report** tab without sending mail. Check the names, addresses and
+source row numbers against **Sheet1**. Make corrections in **Sheet1**, then refresh.
+
 Choose **Facilitator Emails → Send New Year greetings**. Check the sending account
 and count. Type the exact confirmation shown, such as `SEND 35` for 35 ready
 addresses, to send one email per address. Each greeting uses the full name from
 the **Facilitators** column, for example **Dear Ada Okafor,**. Cancel to exit without sending.
 
-The script records each address in Script Properties by Lagos calendar year.
-A repeat run skips sent and pending addresses. If delivery stops, check the
-reported row against the sending account's mail before clearing its pending
-property and retrying. The 2027 artwork has a year check to prevent reuse in later years.
+The report updates automatically during live sending. Leave the report in its
+original order until the run finishes. Refreshing it rebuilds the current list
+from Sheet1 and the script's saved history for the Lagos calendar year.
+
+| Status | Meaning |
+| --- | --- |
+| Ready | Eligible for the next confirmed send. |
+| Sent | Google accepted the message for sending. The timestamp uses Lagos time. Older sends may lack a timestamp. |
+| Skipped | The row has a missing name, invalid email or duplicate address. |
+| Check delivery | The outcome is uncertain. Check the sending account's Sent folder before retrying this address. |
+
+Repeat runs skip sent and pending addresses. The script uses Script Properties
+for duplicate protection. Editing the report cannot reset delivery history.
+The 2027 artwork has a year check to prevent reuse in later years.
 
 ### Deploy from a fresh checkout
 
